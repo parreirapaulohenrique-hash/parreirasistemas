@@ -1,9 +1,9 @@
 {
   "module": "dispatch",
   "name": "Bússola Log",
-  "version": "3.25.12",
-  "build": "20261202-v3.25.12",
+  "version": "3.25.13",
+  "build": "20261202-v3.25.13",
   "lastUpdate": "2026-12-02",
-  "releaseDate": "2026-12-02T08:15:00-03:00",
-  "change": "v3.25.12: PERFORMANCE Cotação/Montagem de Carga — cache incremental de 5min + deduplicação de downloads (sem baixar 4.100+ docs a cada ação) e busca não bloqueante do último despacho; FIX Cadastro de Clientes — proteção anti-rollback + memória + auto-recuperação da nuvem sem precisar F5."
+  "releaseDate": "2026-12-02T08:46:00-03:00",
+  "change": "v3.25.13: FEAT Cadastro de Clientes — botão Exportar Excel (.xlsx via SheetJS com fallback CSV), respeitando busca/filtro Sem Cobertura, com colunas formatadas (Código, Nome/Razão Social, CNPJ/CPF, Cidade/UF, Bairro, Endereço, Telefone, Taxa Região e Cobertura Logística) e autofiltro."
 }

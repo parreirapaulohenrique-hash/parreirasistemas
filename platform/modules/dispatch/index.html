@@ -2867,8 +2867,8 @@
                                             <span id="clientCount"
                                                 style="font-size: 0.85rem; color: var(--text-secondary);">(0)</span>
                                         </h4>
-                                        <div style="display: flex; gap: 1rem; align-items: center;">
-                                            <label class="check-label" style="color: var(--accent-danger); cursor: pointer; margin-right: 0.5rem; display: flex; align-items: center; gap: 0.2rem; user-select: none;">
+                                        <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap; justify-content: flex-end;">
+                                            <label class="check-label" style="color: var(--accent-danger); cursor: pointer; margin-right: 0.25rem; display: flex; align-items: center; gap: 0.2rem; user-select: none;">
                                                 <input type="checkbox" id="filterNoCoverage"
                                                     onchange="window.renderClientsList()">
                                                 ⚠️ Sem Cobertura
@@ -2877,6 +2877,16 @@
                                                 placeholder="🔍 Buscar cliente..."
                                                 style="max-width: 180px; padding: 0.5rem; height: 35px; box-sizing: border-box;">
                                             
+                                            <!-- Botão de Exportar Excel de Clientes (v3.25.13) -->
+                                            <button type="button" id="btnExportClientsExcel"
+                                                onclick="window.exportClientsToExcel()"
+                                                title="Exportar cadastro de clientes para Excel (.xlsx)"
+                                                class="btn btn-secondary"
+                                                style="padding: 0.5rem 0.9rem; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.45rem; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #10b981; cursor: pointer; margin: 0; white-space: nowrap; height: 35px; box-sizing: border-box; transition: all 0.15s; border-radius: var(--radius-md);">
+                                                <span class="material-icons-round" style="font-size: 1rem;">download</span>
+                                                Exportar Excel
+                                            </button>
+
                                             <!-- Botão de Importar Excel/CSV de Clientes -->
                                             <label for="fileClient" class="btn btn-secondary"
                                                 style="padding: 0.5rem 1rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.5rem; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); color: var(--primary-color); cursor: pointer; margin: 0; white-space: nowrap; height: 35px; box-sizing: border-box; transition: all 0.15s; border-radius: var(--radius-md);">
@@ -3173,7 +3183,7 @@
     <script src="/platform/shared/integrations/erp-ui.js?v=3.22.37"></script>
     <script src="/platform/shared/integrations/index.js?v=3.22.37"></script>
     <script src="occurrences.js?v=3.22.37"></script>
-    <script src="app.js?v=3.25.12"></script>
+    <script src="app.js?v=3.25.13"></script>
     <script>
         // Inicializa a UI de configuração ERP na seção de Integração do Dispatch
         document.addEventListener('DOMContentLoaded', function () {

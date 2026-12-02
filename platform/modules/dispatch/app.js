@@ -11857,6 +11857,126 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('btnCancelEditClient').style.display = 'none';
         };
 
+        // ── Exportar Cadastro de Clientes para Excel (.xlsx) — v3.25.13 ──
+        window.exportClientsToExcel = () => {
+            try {
+                const latestStore = Utils.getStorage('clients');
+                const baseClients = (Array.isArray(latestStore) && latestStore.length > 0)
+                    ? latestStore
+                    : (Array.isArray(clients) ? clients : []);
+
+                if (baseClients.length === 0) {
+                    if (typeof showToast === 'function') showToast('⚠️ Nenhum cliente cadastrado para exportar.', 'warning');
+                    else alert('Nenhum cliente cadastrado para exportar.');
+                    return;
+                }
+
+                // Respeita filtros ativos na tela (busca + checkbox Sem Cobertura)
+                const searchInput = document.getElementById('searchClientInput');
+                const noCoverageCheck = document.getElementById('filterNoCoverage');
+                const term = (searchInput?.value || '').trim().toLowerCase();
+                const onlyNoCoverage = !!(noCoverageCheck && noCoverageCheck.checked);
+
+                const listToExport = baseClients.filter(c => {
+                    const matchesText = !term || (
+                        (c.nome || '').toLowerCase().includes(term) ||
+                        (c.codigo || '').toLowerCase().includes(term) ||
+                        (c.cidade || '').toLowerCase().includes(term)
+                    );
+                    if (!matchesText) return false;
+                    if (onlyNoCoverage) {
+                        const hasCov = typeof checkLogisticsCoverage === 'function'
+                            ? checkLogisticsCoverage(c.cidade, c.bairro)
+                            : true;
+                        if (hasCov) return false;
+                    }
+                    return true;
+                });
+
+                if (listToExport.length === 0) {
+                    if (typeof showToast === 'function') showToast('⚠️ Nenhum cliente encontrado com os filtros atuais.', 'warning');
+                    return;
+                }
+
+                // Ordena por nome para facilitar leitura na planilha
+                const sorted = [...listToExport].sort((a, b) =>
+                    String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR')
+                );
+
+                const rows = sorted.map(c => {
+                    const hasCov = typeof checkLogisticsCoverage === 'function'
+                        ? checkLogisticsCoverage(c.cidade, c.bairro)
+                        : true;
+                    const taxaVal = (c.taxaRegiao !== null && c.taxaRegiao !== undefined && c.taxaRegiao !== '' && !isNaN(Number(c.taxaRegiao)))
+                        ? Number(Number(c.taxaRegiao).toFixed(2))
+                        : '';
+                    return {
+                        'Código': c.codigo || '',
+                        'Nome / Razão Social': c.nome || '',
+                        'CNPJ / CPF': c.cnpj || '',
+                        'Cidade / UF': c.cidade || '',
+                        'Bairro': c.bairro || '',
+                        'Endereço': c.endereco || '',
+                        'Telefone': c.telefone || '',
+                        'Taxa Região (%)': taxaVal,
+                        'Cobertura Logística': hasCov ? 'COM COBERTURA' : 'SEM COBERTURA'
+                    };
+                });
+
+                const today = new Date();
+                const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+                const suffix = onlyNoCoverage ? '_sem_cobertura' : (term ? '_filtrado' : '');
+                const baseFilename = `cadastro_clientes${suffix}_${dateStr}`;
+
+                if (typeof XLSX !== 'undefined' && XLSX.utils && XLSX.writeFile) {
+                    const ws = XLSX.utils.json_to_sheet(rows);
+                    ws['!cols'] = [
+                        { wch: 12 }, // Código
+                        { wch: 42 }, // Nome / Razão Social
+                        { wch: 20 }, // CNPJ / CPF
+                        { wch: 26 }, // Cidade / UF
+                        { wch: 22 }, // Bairro
+                        { wch: 36 }, // Endereço
+                        { wch: 18 }, // Telefone
+                        { wch: 16 }, // Taxa Região (%)
+                        { wch: 18 }  // Cobertura Logística
+                    ];
+                    ws['!autofilter'] = { ref: `A1:I${rows.length + 1}` };
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, 'Clientes');
+                    XLSX.writeFile(wb, `${baseFilename}.xlsx`);
+                } else {
+                    // Fallback CSV UTF-8 com BOM caso a lib XLSX esteja indisponível
+                    const headers = Object.keys(rows[0]);
+                    const csvLines = [
+                        headers.join(';'),
+                        ...rows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(';'))
+                    ];
+                    const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `${baseFilename}.csv`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                }
+
+                const filterNote = (onlyNoCoverage || term) ? ` (filtro ativo)` : '';
+                if (typeof showToast === 'function') {
+                    showToast(`📊 ${rows.length} clientes exportados para Excel${filterNote}!`, 'success');
+                }
+            } catch (err) {
+                console.error('[exportClientsToExcel] Erro:', err);
+                if (typeof showToast === 'function') {
+                    showToast('❌ Erro ao exportar clientes para Excel.', 'error');
+                } else {
+                    alert('Erro ao exportar clientes para Excel: ' + (err.message || err));
+                }
+            }
+        };
+
         // ── Importar Clientes do ERP (Maxdata) ────────────────────────────
         window.importClientsFromERP = async () => {
             const btn = document.getElementById('btnSyncClientsFromERP');
