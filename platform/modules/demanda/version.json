@@ -1,9 +1,9 @@
 {
-  "version": "3.5.10",
-  "build": "20261127-v3.5.10",
+  "version": "3.5.11",
+  "build": "20261202-v3.5.11",
   "module": "demanda",
   "name": "Cotacao",
-  "lastUpdate": "2026-11-27",
-  "change": "v3.5.10: Leitura e extração completa de TODAS as páginas em arquivos PDF (John Deere e PDF geral). Elimina a limitação de ler apenas a 1ª página: extrai texto nativo de todas as páginas com unificação inteligente de blocos no parser John Deere (parseJohnDeere), além de suportar PDFs escaneados via renderização composta contínua de todas as páginas em alta resolução para demarcação e OCR sem perda de itens.",
-  "releaseDate": "2026-11-27T17:55:00-03:00"
+  "lastUpdate": "2026-12-02",
+  "change": "v3.5.11: Detecção precisa de cabeçalhos e filtragem inteligente de produtos em arquivos Excel/CSV. Amplia a busca do cabeçalho real da tabela para as primeiras 60 linhas (superando blocos extensos de solicitação/metadados acima dos itens), ignora rótulos com dois-pontos na detecção de colunas, corrige o cálculo do fim da tabela (não corta mais todos os itens quando há linhas intermediárias de seção, subtotal ou serviço) e exclui automaticamente títulos, metadados e cabeçalhos repetidos para importar 100% dos produtos reais.",
+  "releaseDate": "2026-12-02T15:45:00-03:00"
 }

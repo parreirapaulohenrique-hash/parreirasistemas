@@ -68,46 +68,134 @@ const DemandaMapeador = (() => {
 
     // ── Sugestão automática ─────────────────────────────────
     const PADROES_TITULO = [
-        ['codInterno', /c[oó]d\.?\s*(int|interno)|interno|c[oó]d\.?\s*(cli|forn)/i],
+        ['codInterno', /c[oó]d\.?\s*(int|interno)|^interno$|c[oó]d\.?\s*(cli|forn)/i],
         ['total', /total/i],
         ['unit', /pre[çc]o|valor\s*unit|vl\.?\s*unit|unit[áa]rio|^valor$|^vlr/i],
-        ['qtde', /^(qtde?|qtd|quant|qty|qt\.?)\b|quantidade/i],
+        ['qtde', /^(qtde?|qtd|quant\.?|qty|qt\.?)\b|quantidade/i],
         ['ref', /^(ref|c[oó]d|part\s*n|p\/n|pn$)|refer[eê]ncia|c[oó]digo|n[úu]mero\s*(da\s*)?pe[çc]a/i],
         ['desc', /desc|produto|^pe[çc]as?$|denomina|material|^itens?\s*desc/i],
         ['marca', /marca|fabric|brand/i],
         ['obs', /^obs|observ|coment|substitu/i],
         ['item', /^(item|it|seq|n[º°o]\.?|#)$/i],
     ];
+    const RE_REF_FORTE = /refer[eê]ncia|part\s*n|p\/n|^pn$|c[oó]d\.?\s*(fab|fabric|orig|oem)|n[úu]mero\s*(da\s*)?pe[çc]a/i;
+    const RE_TITULO_AUX = /^(un|und|unid\.?|unidade|ncm|cfop|cst|prazo|entrega|aplica[çc][ãa]o|saldo|estoque|grupo|subgrupo)$/i;
+    const RE_METADADO_CHAVE = /^(solicita[çc][ãa]o|dados\s+da\s+solicita[çc][ãa]o|unidade\s+produtiva|cnpj|cpf|insc\.?\s*estadual|cidade\/?uf|endere[çc]o|bairro|cep|telefone|celular|e-?mail|equipamento|m[áa]quina|modelo|chassi|s[ée]rie|frota|placa|hor[íi]metro|km|sc|os|ordem\s+de\s+servi[çc]o|solicita[çc][ãa]o\s+de\s+compra|servi[çc]os?|data\s+(da\s+)?solicita[çc][ãa]o|data\s+de\s+entrega|previs[ãa]o|prazo|comprador|solicitante|respons[áa]vel|vendedor|condi[çc][ãa]o\s+de\s+pagamento|forma\s+de\s+pagamento|frete|outras\s+despesas|desconto|acr[ée]scimo|total\s+geral|total\s+dos?\s+itens|total\s+da\s+nota|sub-?total|valor\s+total|nro\s+itens|n[°º]?\s+itens|total\s+de\s+itens|dados\s+banc[áa]rios|chave\s+pix|observa[çc][õo]es?|assinatura)\b/i;
+    const RE_BANNER_NAO_PRODUTO = /^(solicita[çc][ãa]o\s+de\s+cota[çc][ãa]o|dados\s+da\s+solicita[çc][ãa]o|p[aá]gina\s+\d+|revis[ãa]o\s+geral\b|sc\s+\d+\s*[·\-].*\bos\s+\d+)/i;
 
     function _detectarTitulos(row) {
         const achados = {};
-        row.forEach((c, idx) => {
-            const t = _str(c).toLowerCase();
-            if (!t || t.length > 40) return;
+        let auxCount = 0;
+        let refForteIdx = -1;
+        let refGenericaIdx = -1;
+
+        (row || []).forEach((c, idx) => {
+            const raw = _str(c);
+            const t = raw.toLowerCase();
+            if (!t || t.length > 45) return;
+            // Rótulos de formulário terminados em ":" (ex: "Serviço:", "Equipamento:") não são cabeçalhos de tabela
+            if (/:$/.test(t)) return;
+            if (RE_REF_FORTE.test(t) && refForteIdx < 0) refForteIdx = idx;
             for (const [campo, pat] of PADROES_TITULO) {
-                if (achados[campo] == null && pat.test(t)) { achados[campo] = idx; break; }
+                if (pat.test(t)) {
+                    if (campo === 'ref' && refGenericaIdx < 0) refGenericaIdx = idx;
+                    if (achados[campo] == null) achados[campo] = idx;
+                    break;
+                }
             }
+            if (RE_TITULO_AUX.test(t)) auxCount++;
         });
+
+        // Se a planilha tem coluna de código interno/cliente (ex: Cód. AgroSB) E também coluna explícita de Referência/Part Number,
+        // prioriza a Referência OEM em 'ref' e move o código genérico para 'codInterno'
+        if (refForteIdx >= 0 && refGenericaIdx >= 0 && refForteIdx !== refGenericaIdx) {
+            if (achados.codInterno == null) achados.codInterno = refGenericaIdx;
+            achados.ref = refForteIdx;
+        }
+
+        Object.defineProperty(achados, '_aux', { value: auxCount, enumerable: false });
         return achados;
+    }
+
+    function _ehLinhaMetadadoOuDivisor(row) {
+        if (!Array.isArray(row)) return true;
+        const preenchidas = row.map(c => _str(c)).filter(Boolean);
+        if (!preenchidas.length) return true;
+
+        const primeira = preenchidas[0];
+        const segunda = preenchidas[1] || '';
+
+        // 1. Linha de cabeçalho de metadados (ex: "Unidade produtiva: | AgroSB", "CNPJ: | ...", "OS: | ...", "Serviço: | ...")
+        if ((/:$/.test(primeira) && RE_METADADO_CHAVE.test(primeira)) ||
+            (/:$/.test(segunda) && RE_METADADO_CHAVE.test(segunda))) {
+            return true;
+        }
+        // 2. Banners de título ou separadores de grupo com apenas 1 bloco textual
+        if (RE_BANNER_NAO_PRODUTO.test(primeira)) return true;
+        if (preenchidas.length === 1) {
+            if (RE_METADADO_CHAVE.test(primeira)) return true;
+            // Frase longa isolada sem código numérico típico no início/fim em 1 única coluna de planilha multi-coluna
+            if (row.length >= 3 && /^(agrosb\b|solicita[çc][ãa]o|dados\s+da|sc\s+\d+|os\s+\d+|frota\s+\d+)/i.test(primeira)) {
+                return true;
+            }
+        }
+        // 3. Linha de total/rodapé explícito na primeira ou segunda coluna
+        const col0 = _str(_cel(row, 0));
+        const col1 = _str(_cel(row, 1));
+        if (RE_METADADO_CHAVE.test(col0) && (!col1 || !/^\d+$/.test(col0))) return true;
+        if (RE_METADADO_CHAVE.test(col1) && !/^\d+$/.test(col0)) return true;
+        return false;
+    }
+
+    function _ehLinhaCabecalhoRepetido(row) {
+        const m = _detectarTitulos(row);
+        const nCampos = Object.keys(m).length;
+        return nCampos >= 2 && (m.desc != null || m.ref != null || m.item != null);
     }
 
     function sugerir(rows) {
         const n = _nCols(rows);
         const cfg = _cfgVazia(n);
-        // 1. cabeçalho nas 10 primeiras linhas
-        let hdr = -1, mapa = {}, melhor = 0;
-        for (let i = 0; i < Math.min(10, rows.length); i++) {
+        // 1. Busca o cabeçalho real da tabela nas primeiras 60 linhas (suporta cabeçalhos empresariais extensos acima da tabela)
+        let hdr = -1, mapa = {}, melhorScore = 0;
+        const limHdr = Math.min(60, rows.length);
+        for (let i = 0; i < limHdr; i++) {
             const m = _detectarTitulos(rows[i]);
-            const sc = Object.keys(m).length;
-            if (sc > melhor) { melhor = sc; hdr = i; mapa = m; }
+            const nCampos = Object.keys(m).length;
+            if (nCampos === 0) continue;
+            const temChave = (m.ref != null ? 2 : 0) + (m.desc != null ? 2 : 0) + (m.qtde != null ? 2 : 0) + (m.item != null ? 1 : 0);
+            const score = nCampos * 10 + temChave + (m._aux || 0) * 3;
+            // Exige ao menos 2 colunas reconhecidas ou 1 coluna + auxiliar se houver dados abaixo
+            if (nCampos >= 2 || (nCampos === 1 && (m._aux || 0) >= 1)) {
+                if (score > melhorScore) { melhorScore = score; hdr = i; mapa = m; }
+            }
         }
-        if (melhor < 1) { hdr = -1; mapa = {}; }
-        cfg.inicio = hdr + 1;
-        const dados = rows.slice(cfg.inicio);
+        if (hdr < 0) {
+            // Fallback caso só ache 1 coluna de título clara em planilha simples
+            for (let i = 0; i < limHdr; i++) {
+                const m = _detectarTitulos(rows[i]);
+                const nCampos = Object.keys(m).length;
+                if (nCampos >= 1 && !_ehLinhaMetadadoOuDivisor(rows[i])) {
+                    hdr = i; mapa = m; break;
+                }
+            }
+        }
+
+        if (hdr >= 0) {
+            cfg.inicio = hdr + 1;
+        } else {
+            // Sem cabeçalho explícito: pula blocos iniciais de título/metadados até a 1ª linha real de produto
+            let ini = 0;
+            while (ini < rows.length - 1 && _ehLinhaMetadadoOuDivisor(rows[ini])) ini++;
+            cfg.inicio = ini;
+            mapa = {};
+        }
+
+        const dadosValidos = rows.slice(cfg.inicio).filter(r => !_ehLinhaMetadadoOuDivisor(r) && !_ehLinhaCabecalhoRepetido(r));
         Object.entries(mapa).forEach(([campo, idx]) => { if (!cfg.slots[idx].campos.length) cfg.slots[idx].campos = [campo]; });
 
         const usadas = () => new Set(cfg.slots.map((s, i) => s.campos.length ? i : -1).filter(i => i >= 0));
-        const amostra = dados.slice(0, 80);
+        const amostra = (dadosValidos.length ? dadosValidos : rows.slice(cfg.inicio)).slice(0, 80);
 
         // 2. descrição pelo conteúdo (coluna com mais textos)
         if (mapa.desc == null && mapa.ref == null) {
@@ -169,19 +257,26 @@ const DemandaMapeador = (() => {
                 cfg.slots[best].campos = ['qtde'];
             }
         }
-        // 5. Detectar linhas de rodapé/totais no final do documento para pré-definir FIM ou pré-excluir
-        const PADRAO_RODAPE = /^(servi[çc]os?:?|frete:?|outras\s+despesas:?|nro\s+itens:?|n[°º]?\s+itens:?|total\s+de\s+itens:?|total\s+geral:?|sub-?total:?|condi[çc][ãa]o\s+de\s+pagamento:?|forma\s+de\s+pagamento:?|vendedor:?|dados\s+banc[áa]rios:?|chave\s+pix:?|observa[çc][õo]es?:?)\b/i;
-        let primeiroRodape = -1;
+        // 5. Excluir divisores/cabeçalhos repetidos/totais intermediários e definir FIM real após o último produto
+        const idxRefSlot = cfg.slots.findIndex(s => s.campos.includes('ref'));
+        const idxDescSlot = cfg.slots.findIndex(s => s.campos.includes('desc'));
+        let ultimoProduto = cfg.inicio;
+
         for (let r = cfg.inicio; r < rows.length; r++) {
-            const col0 = _str(_cel(rows[r], 0));
-            const col1 = _str(_cel(rows[r], 1));
-            const txt = rows[r].map(c => _str(c)).join(' ').trim();
-            if (PADRAO_RODAPE.test(col0) || PADRAO_RODAPE.test(col1) || (PADRAO_RODAPE.test(txt) && !/[A-Z0-9]{5,}/.test(col0))) {
-                if (primeiroRodape === -1) primeiroRodape = r - 1;
+            const row = rows[r];
+            const valRef = idxRefSlot >= 0 ? _str(_cel(row, idxRefSlot)) : '';
+            const valDesc = idxDescSlot >= 0 ? _str(_cel(row, idxDescSlot)) : '';
+            const ehNaoProduto = _ehLinhaCabecalhoRepetido(row) ||
+                (!valRef && _ehLinhaMetadadoOuDivisor(row)) ||
+                (!valRef && !valDesc);
+
+            if (ehNaoProduto) {
                 if (!cfg.excluidas.includes(r)) cfg.excluidas.push(r);
+            } else {
+                ultimoProduto = r;
             }
         }
-        cfg.fim = (primeiroRodape >= cfg.inicio) ? primeiroRodape : (rows.length - 1);
+        cfg.fim = (ultimoProduto >= cfg.inicio) ? ultimoProduto : (rows.length - 1);
         _ajustarOcorr(cfg);
         return cfg;
     }
@@ -267,8 +362,10 @@ const DemandaMapeador = (() => {
 
             if (!ref && !desc) continue;
             if (!ref && /^(sub-?\s*)?total\b|^valor\s+total|^total\s+geral/i.test(desc)) continue;
-            // Filtro defensivo contra rodapés típicos caso não tenham sido excluídos manualmente
-            if (/^(servi[çc]os?:?|frete:?|nro\s+itens:?|total\s+de\s+itens:?|condi[çc][ãa]o\s+de\s+pagamento:?)/i.test(ref)) continue;
+            // Filtro defensivo contra linhas de cabeçalho repetido, metadados e rodapés típicos
+            if (!ref && (RE_METADADO_CHAVE.test(desc) || RE_BANNER_NAO_PRODUTO.test(desc))) continue;
+            if (/^(servi[çc]os?:?|frete:?|nro\s+itens:?|total\s+de\s+itens:?|condi[çc][ãa]o\s+de\s+pagamento:?|cnpj\b|cpf\b)/i.test(ref)) continue;
+            if (/^(c[oó]d\.?\s*\w*|refer[eê]ncia|part\s*number|p\/n)$/i.test(ref) && /^(descri[çc][ãa]o|produto|pe[çc]as?)$/i.test(desc)) continue;
 
             // Tratamento de quantidade com unidades de medida e formatação BR
             const qStr = _str(v.qtde).toLowerCase().replace(/\b(?:un|und|pç|pc|cx|jg|mts?|kg)\b/gi, '').trim();
@@ -428,6 +525,20 @@ const DemandaMapeador = (() => {
         const cfg = _cfgVazia(n);
         (m.cfg.slots || []).forEach((s, i) => { if (i < n) cfg.slots[i] = JSON.parse(JSON.stringify(s)); });
         cfg.inicio = Math.min(m.cfg.inicio || 0, Math.max(0, _st.rows.length - 1));
+        const idxRef = cfg.slots.findIndex(s => s.campos.includes('ref'));
+        const idxDesc = cfg.slots.findIndex(s => s.campos.includes('desc'));
+        let ultimoProd = cfg.inicio;
+        for (let r = cfg.inicio; r < _st.rows.length; r++) {
+            const row = _st.rows[r];
+            const vRef = idxRef >= 0 ? _str(_cel(row, idxRef)) : '';
+            const vDesc = idxDesc >= 0 ? _str(_cel(row, idxDesc)) : '';
+            if (_ehLinhaCabecalhoRepetido(row) || (!vRef && _ehLinhaMetadadoOuDivisor(row)) || (!vRef && !vDesc)) {
+                cfg.excluidas.push(r);
+            } else {
+                ultimoProd = r;
+            }
+        }
+        cfg.fim = (ultimoProd >= cfg.inicio) ? ultimoProd : (_st.rows.length - 1);
         _st.cfg = cfg;
         _st.modeloId = m.id;
         _st.modeloNome = m.nome;

@@ -1,3 +1,11 @@
+### Versão 3.5.11 (Build 237) - 02/12/2026
+- **Identificação Precisa de Todos os Produtos Reais em Planilhas Excel/CSV**:
+  - Corrigido problema em que planilhas com blocos extensos de cabeçalho/solicitação (ex.: `SOLICITAÇÃO DE COTAÇÃO`, `Unidade produtiva`, `CNPJ`, `Frota`, `SC`, `OS`, `Serviço:`) faziam o Mapeador parar nas 10 primeiras linhas e cortar os produtos reais abaixo da linha de corte (`cfg.fim`).
+  - **Busca Estendida de Cabeçalho Real (até 60 linhas)**: Tanto `DemandaMapeador.sugerir` quanto `DemandaImport.parseExcel` agora localizam automaticamente a linha verdadeira de títulos das colunas (ex.: `Item | Cód. AgroSB | Descrição | Qtde`) mesmo após dezenas de linhas de metadados.
+  - **Proteção contra Cortes Falsos (`cfg.fim`) e Rótulos com `:`**: Rótulos de formulário terminados em dois-pontos (como `Serviço:`, `Equipamento:`) não acionam mais corte prematuro do restante da planilha; linhas de metadados, banners de seção (`SC ... · OS ...`) e cabeçalhos repetidos no meio da tabela são filtrados individualmente sem nunca descartar os produtos seguintes.
+  - **Prioridade Inteligente de Referência**: Quando a planilha possui tanto código interno/do cliente quanto coluna explícita de `Referência` / `Part Number` / `Cód. Fabricante`, o sistema prioriza a referência OEM para busca no ERP e preserva o código interno em `codInterno` (ou usa o código do cliente como referência quando for a única coluna de código).
+  - **Suporte Multi-abas**: Na leitura de Excel, seleciona automaticamente a primeira aba que contenha os dados da cotação caso a primeira aba esteja vazia.
+
 ### Versão 3.5.10 (Build 233) - 27/11/2026
 - **Leitura Completa de Todas as Páginas em PDFs John Deere e Gerais**:
   - Eliminada a limitação que lia apenas a 1ª página do arquivo PDF importado.

@@ -979,27 +979,59 @@ const DemandaImport = (() => {
             }
             const buffer = await file.arrayBuffer();
             const wb = XLSX.read(buffer, { type: 'array' });
-            const sheetNm = wb.SheetNames[0];
-            const sheet = wb.Sheets[sheetNm];
-            rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
+            for (const sName of (wb.SheetNames || [])) {
+                const candidate = XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, defval: '', raw: false });
+                const validRows = candidate.filter(r => Array.isArray(r) && r.some(c => String(c == null ? '' : c).trim() !== ''));
+                if (validRows.length > rows.length) {
+                    rows = candidate;
+                    if (validRows.length >= 2) break;
+                }
+            }
         }
 
         if (rows.length < 2) throw new Error('Arquivo vazio ou com menos de 2 linhas.');
 
-        // Localiza o cabeçalho nas 10 primeiras linhas (a que reconhecer mais colunas)
-        let hdrIdx = -1, colMap = null, melhor = 0;
-        for (let i = 0; i < Math.min(10, rows.length); i++) {
-            const m = _detectColumns(rows[i].map(h => String(h).toLowerCase().trim()));
-            const score = ['ref', 'desc', 'qtde', 'preco', 'marca'].filter(k => m[k] >= 0).length;
-            if (score > melhor) { melhor = score; hdrIdx = i; colMap = m; }
+        // Localiza o cabeçalho real da tabela nas primeiras 60 linhas (suporta cabeçalhos empresariais acima dos itens)
+        let hdrIdx = -1, colMap = null, melhorScore = 0;
+        const limHdr = Math.min(60, rows.length);
+        for (let i = 0; i < limHdr; i++) {
+            const rawRow = rows[i].map(h => String(h == null ? '' : h).trim());
+            const m = _detectColumns(rawRow);
+            const score = ['ref', 'desc', 'qtde', 'preco', 'marca', 'item', 'obs'].filter(k => m[k] >= 0).length;
+            const bonus = rawRow.filter(c => /^(un|und|unid\.?|unidade|ncm|aplica[çc][ãa]o|frota)$/i.test(c)).length;
+            const totalScore = score * 10 + bonus * 2 + (m.ref >= 0 ? 3 : 0) + (m.desc >= 0 ? 3 : 0) + (m.qtde >= 0 ? 2 : 0);
+            if ((score >= 2 || (score === 1 && bonus >= 1)) && totalScore > melhorScore) {
+                melhorScore = totalScore;
+                hdrIdx = i;
+                colMap = m;
+            }
         }
-        if (!colMap) colMap = { ref: -1, desc: -1, qtde: -1, preco: -1, marca: -1, obs: -1 };
+        if (hdrIdx < 0) {
+            for (let i = 0; i < limHdr; i++) {
+                const rawRow = rows[i].map(h => String(h == null ? '' : h).trim());
+                const m = _detectColumns(rawRow);
+                const score = ['ref', 'desc', 'qtde', 'preco', 'marca'].filter(k => m[k] >= 0).length;
+                if (score >= 1 && !_ehLinhaExcelMetadado(rows[i])) {
+                    hdrIdx = i; colMap = m; break;
+                }
+            }
+        }
+        if (!colMap) colMap = { ref: -1, desc: -1, qtde: -1, preco: -1, marca: -1, obs: -1, item: -1 };
 
-        const dataRows = rows.slice(hdrIdx + 1).filter(r => r.some(c => String(c).trim() !== ''));
-        _completarColunasPorConteudo(colMap, dataRows);
+        let startDataIdx = hdrIdx >= 0 ? hdrIdx + 1 : 0;
+        if (hdrIdx < 0) {
+            while (startDataIdx < rows.length - 1 && _ehLinhaExcelMetadado(rows[startDataIdx])) startDataIdx++;
+        }
+
+        const dataRows = [];
+        rows.slice(startDataIdx).forEach((r, idxRel) => {
+            if (!Array.isArray(r) || !r.some(c => String(c == null ? '' : c).trim() !== '')) return;
+            dataRows.push({ row: r, rowNum: startDataIdx + 1 + idxRel });
+        });
+        _completarColunasPorConteudo(colMap, dataRows.filter(x => !_ehLinhaExcelMetadado(x.row)).map(x => x.row));
 
         const itens = dataRows
-            .map((row, idx) => _mapExcelRow(row, colMap, hdrIdx + 2 + idx))
+            .map(({ row, rowNum }) => _mapExcelRow(row, colMap, rowNum))
             .filter(Boolean);
 
         return {
@@ -1009,28 +1041,49 @@ const DemandaImport = (() => {
         };
     }
 
+    const RE_EXCEL_METADADO = /^(solicita[çc][ãa]o|dados\s+da\s+solicita[çc][ãa]o|unidade\s+produtiva|cnpj|cpf|insc\.?\s*estadual|cidade\/?uf|endere[çc]o|bairro|cep|telefone|celular|e-?mail|equipamento|m[áa]quina|modelo|chassi|s[ée]rie|frota|placa|hor[íi]metro|km|sc|os|ordem\s+de\s+servi[çc]o|solicita[çc][ãa]o\s+de\s+compra|servi[çc]os?|data\s+(da\s+)?solicita[çc][ãa]o|data\s+de\s+entrega|previs[ãa]o|prazo|comprador|solicitante|respons[áa]vel|vendedor|condi[çc][ãa]o\s+de\s+pagamento|forma\s+de\s+pagamento|frete|outras\s+despesas|desconto|acr[ée]scimo|total\s+geral|total\s+dos?\s+itens|total\s+da\s+nota|sub-?total|valor\s+total|nro\s+itens|n[°º]?\s+itens|total\s+de\s+itens|dados\s+banc[áa]rios|chave\s+pix|observa[çc][õo]es?|assinatura)\b/i;
+    const RE_EXCEL_BANNER = /^(solicita[çc][ãa]o\s+de\s+cota[çc][ãa]o|dados\s+da\s+solicita[çc][ãa]o|p[aá]gina\s+\d+|revis[ãa]o\s+geral\b|sc\s+\d+\s*[·\-].*\bos\s+\d+)/i;
+
+    function _ehLinhaExcelMetadado(row) {
+        if (!Array.isArray(row)) return true;
+        const preenchidas = row.map(c => String(c == null ? '' : c).trim()).filter(Boolean);
+        if (!preenchidas.length) return true;
+        const p0 = preenchidas[0];
+        const p1 = preenchidas[1] || '';
+        if ((/:$/.test(p0) && RE_EXCEL_METADADO.test(p0)) || (/:$/.test(p1) && RE_EXCEL_METADADO.test(p1))) return true;
+        if (RE_EXCEL_BANNER.test(p0)) return true;
+        if (preenchidas.length === 1 && (RE_EXCEL_METADADO.test(p0) || (row.length >= 3 && /^(agrosb\b|solicita[çc][ãa]o|dados\s+da|sc\s+\d+|os\s+\d+|frota\s+\d+)/i.test(p0)))) return true;
+        return false;
+    }
+
     /**
      * Detecta automaticamente quais colunas contêm cada campo (pelo título).
      */
     function _detectColumns(header) {
-        const map = { ref: -1, desc: -1, qtde: -1, preco: -1, marca: -1, obs: -1 };
+        const map = { ref: -1, desc: -1, qtde: -1, preco: -1, marca: -1, obs: -1, item: -1 };
 
         const patterns = {
+            item: /^(item|it|seq|n[º°o]\.?|#)$/i,
             ref: /^(ref|c[oó]d|part\s*n|p\/n|pn$|n[úu]mero\s*(da\s*)?pe[çc]a)|refer[eê]ncia|c[oó]digo/i,
             desc: /desc|produto|^pe[çc]as?$|denomina|material|^itens?$/i,
-            qtde: /^(qtde?|qtd|quant|qty|qt\.?$)/i,
+            qtde: /^(qtde?|qtd|quant\.?|qty|qt\.?)\b|quantidade/i,
             preco: /pre[çc]o|valor\s*unit|vl\.?\s*unit|unit[áa]rio/i,
             marca: /marca|fabric|brand/i,
-            obs: /^obs|observ|coment/i,
+            obs: /^obs|observ|coment|aplica[çc][ãa]o/i,
         };
+        const reRefForte = /refer[eê]ncia|part\s*n|p\/n|^pn$|c[oó]d\.?\s*(fab|fabric|orig|oem)|n[úu]mero\s*(da\s*)?pe[çc]a/i;
+        let refForteIdx = -1;
 
-        header.forEach((col, idx) => {
-            if (!col) return;
+        header.forEach((rawCol, idx) => {
+            const col = String(rawCol == null ? '' : rawCol).toLowerCase().trim();
+            if (!col || col.length > 45 || /:$/.test(col)) return;
             if (/total/i.test(col) && !/pre[çc]o/i.test(col)) return; // coluna TOTAL não é preço
+            if (reRefForte.test(col) && refForteIdx < 0) refForteIdx = idx;
             for (const [field, pat] of Object.entries(patterns)) {
                 if (map[field] === -1 && pat.test(col)) { map[field] = idx; break; }
             }
         });
+        if (refForteIdx >= 0) map.ref = refForteIdx;
 
         return map;
     }
@@ -1128,7 +1181,10 @@ const DemandaImport = (() => {
         }
 
         if (!ref && !desc) return null;
-        if (!ref && /^(sub-?)?total\b/i.test(desc)) return null; // linha de total
+        if (!ref && /^(sub-?)?total\b|^valor\s+total|^total\s+geral/i.test(desc)) return null; // linha de total
+        if (!ref && _ehLinhaExcelMetadado(row)) return null; // cabeçalho de solicitação/metadados/divisor de seção
+        // Pula linhas de cabeçalho de tabela repetido no meio da planilha
+        if (/^(c[oó]d\.?\s*\w*|refer[eê]ncia|part\s*number|p\/n)$/i.test(ref) && /^(descri[çc][ãa]o|produto|pe[çc]as?)$/i.test(desc)) return null;
 
         const item = {
             refOriginal: ref,
@@ -1247,13 +1303,19 @@ const DemandaImport = (() => {
         if (!wb.SheetNames || !wb.SheetNames.length) {
             throw new Error('A planilha selecionada não contém abas.');
         }
-        const sheetNm = wb.SheetNames[0];
-        const sheet = wb.Sheets[sheetNm];
-        // raw: false preserva a formatação visual (ex: zeros à esquerda em códigos, valores numéricos limpos)
-        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
-        const gradeExcel = rows
-            .map(r => (Array.isArray(r) ? r : []).map(c => (c == null ? '' : String(c).trim())))
-            .filter(r => r.some(c => c !== ''));
+        let gradeExcel = [];
+        for (const sheetNm of wb.SheetNames) {
+            const sheet = wb.Sheets[sheetNm];
+            // raw: false preserva a formatação visual (ex: zeros à esquerda em códigos, valores numéricos limpos)
+            const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
+            const cleaned = rows
+                .map(r => (Array.isArray(r) ? r : []).map(c => (c == null ? '' : String(c).trim())))
+                .filter(r => r.some(c => c !== ''));
+            if (cleaned.length > gradeExcel.length) {
+                gradeExcel = cleaned;
+                if (gradeExcel.length >= 2) break;
+            }
+        }
 
         if (!gradeExcel.length) {
             throw new Error('A planilha selecionada está vazia ou sem dados.');
