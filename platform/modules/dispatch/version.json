@@ -1,9 +1,9 @@
 {
   "module": "dispatch",
   "name": "Bússola Log",
-  "version": "3.25.11",
-  "build": "20261127-v3.25.11",
-  "lastUpdate": "2026-11-27",
-  "releaseDate": "2026-11-27T14:00:00-03:00",
-  "change": "v3.25.11: FIX Conferência de Fatura — commit atômico único (dispatches_db + invoice_history_db), try/finally + timeout (nunca mais trava em Processando...) e recuperador ampliado para resgatar NFs pagas órfãs sem fatura no histórico."
+  "version": "3.25.12",
+  "build": "20261202-v3.25.12",
+  "lastUpdate": "2026-12-02",
+  "releaseDate": "2026-12-02T08:15:00-03:00",
+  "change": "v3.25.12: PERFORMANCE Cotação/Montagem de Carga — cache incremental de 5min + deduplicação de downloads (sem baixar 4.100+ docs a cada ação) e busca não bloqueante do último despacho; FIX Cadastro de Clientes — proteção anti-rollback + memória + auto-recuperação da nuvem sem precisar F5."
 }

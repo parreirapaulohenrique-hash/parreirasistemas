@@ -2247,13 +2247,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         };
 
-        // v3.23.0: Identificar o último despacho deste cliente (data mais recente)
+        // v3.25.12: Identificação instantânea (cache em memória) do último despacho do cliente sem travar a cotação
         window.lastDispatchForSelectedClient = null;
+        window._lastDispatchLookupKey = '';
 
-        window.findLastDispatchForClient = async function (client) {
+        window.findLastDispatchForClient = async function (client, fastOnly = false) {
             if (!client) return null;
             try {
-                const history = (await Utils.Cloud.getFullDispatchesHistory()) || [];
+                let history = Utils._fullDispatchesHistoryCache || window._dispatchesFullCache || Utils.Cloud?._dispatchesDbCache || null;
+                if (!Array.isArray(history) || history.length === 0) {
+                    if (fastOnly) {
+                        history = Utils.getStorage('dispatches') || [];
+                    } else {
+                        history = (await Utils.Cloud.getFullDispatchesHistory()) || [];
+                    }
+                }
                 if (!history.length) return null;
 
                 const cNome = norm(client.nome || client.razaoSocial || client.nomeFantasia || '');
@@ -2304,12 +2312,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             focusedClientIndex = -1;
             currentSearchMatches = [];
 
-            // v3.23.0: Consulta automática do último despacho deste cliente
+            // v3.25.12: Consulta em segundo plano (não bloqueante) do último despacho, memorizando por cliente
+            const _cKey = norm((client.codigo || '') + '|' + (client.nome || client.razaoSocial || ''));
             window.lastDispatchForSelectedClient = null;
+            window._lastDispatchLookupKey = _cKey;
             if (window.findLastDispatchForClient) {
                 window.findLastDispatchForClient(client).then(ld => {
+                    if (window._lastDispatchLookupKey !== _cKey) return;
                     window.lastDispatchForSelectedClient = ld;
-                    // Se já existirem opções de cotação calculadas na tela, re-renderiza para aplicar a identificação
                     if (window.currentOptions && window.currentOptions.length > 0 && typeof window.renderResults === 'function') {
                         window.renderResults(window.currentOptions, window._lastBairroFallback);
                     }
@@ -3097,11 +3107,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
 
-            // v3.23.0: Garante identificação do último despacho para o cliente selecionado
-            if (selectedClient && !window.lastDispatchForSelectedClient && window.findLastDispatchForClient) {
-                try {
-                    window.lastDispatchForSelectedClient = await window.findLastDispatchForClient(selectedClient);
-                } catch(e) {}
+            // v3.25.12: Não bloqueia o cálculo esperando o Firestore; se o cliente ainda não foi consultado, dispara em background
+            if (selectedClient && window.findLastDispatchForClient) {
+                const _calcKey = norm((selectedClient.codigo || '') + '|' + (selectedClient.nome || selectedClient.razaoSocial || ''));
+                if (window._lastDispatchLookupKey !== _calcKey) {
+                    window._lastDispatchLookupKey = _calcKey;
+                    window.findLastDispatchForClient(selectedClient).then(ld => {
+                        if (window._lastDispatchLookupKey !== _calcKey) return;
+                        window.lastDispatchForSelectedClient = ld;
+                        if (window.currentOptions && window.currentOptions.length > 0 && typeof window.renderResults === 'function') {
+                            window.renderResults(window.currentOptions, window._lastBairroFallback);
+                        }
+                    }).catch(() => {});
+                }
             }
 
             const nfValue = parseFloat(inputValue.value) || 0;
@@ -3848,10 +3866,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                         return (targetNorm && dNorm === targetNorm) || String(d.invoice).trim().toUpperCase() === invoice.toUpperCase();
                     });
 
-                    // 2. Se não achou na fila local, consulta o histórico completo (nuvem + arquivados)
+                    // 2. Se não achou na fila local, consulta o histórico completo (cache 5min / nuvem)
                     if (!duplicate && Utils.Cloud && typeof Utils.Cloud.getFullDispatchesHistory === 'function') {
                         try {
-                            const fullHistory = (await Utils.Cloud.getFullDispatchesHistory()) || [];
+                            const fullHistory = (Array.isArray(Utils._fullDispatchesHistoryCache) && Utils._fullDispatchesHistoryCache.length > 0)
+                                ? Utils._fullDispatchesHistoryCache
+                                : ((await Utils.Cloud.getFullDispatchesHistory()) || []);
                             duplicate = fullHistory.find(d => {
                                 if (d.isComplement || !d.invoice || d.invoice === 'S/N') return false;
                                 if (d.status === 'Cancelado') return false;
@@ -3938,7 +3958,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 }
 
-                if (Utils.Cloud) Utils.Cloud._dispatchesDbCache = null;
+                // v3.25.12: Atualização incremental do cache (Montagem de Carga reconhece em 0ms sem re-baixar 4.100+ docs)
+                if (Utils.Cloud && typeof Utils.Cloud.upsertDispatchInCache === 'function') {
+                    Utils.Cloud.upsertDispatchInCache(dispatch);
+                }
+                if (Array.isArray(window._dispatchesFullCache)) {
+                    const _ci = window._dispatchesFullCache.findIndex(x => String(x.id) === String(dispatch.id));
+                    if (_ci !== -1) window._dispatchesFullCache[_ci] = dispatch;
+                    else window._dispatchesFullCache.unshift(dispatch);
+                }
 
                 // Atualizar painel de despacho imediatamente
                 if (window.renderDashboard) {
@@ -9247,7 +9275,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (window._dispatchesFullCache) {
                     window._dispatchesFullCache = window._dispatchesFullCache.filter(d => Number(d.id) !== numId);
                 }
-                if (Utils.Cloud) {
+                if (Utils.Cloud && typeof Utils.Cloud.removeDispatchFromCache === 'function') {
+                    Utils.Cloud.removeDispatchFromCache(numId);
+                } else if (Utils.Cloud) {
                     Utils.Cloud._dispatchesDbCache = null;
                 }
 
@@ -11634,8 +11664,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (!tbody) return;
 
-            // Relê sempre do localStorage para capturar dados carregados via chunks do Firestore
-            clients = Utils.getStorage('clients') || clients;
+            // v3.25.12 FIX: Só atualiza a lista se o storage/memória trouxer registros (evita sobrescrever com [] truthy)
+            const latestClientsStore = Utils.getStorage('clients');
+            if (Array.isArray(latestClientsStore) && latestClientsStore.length > 0) {
+                clients = latestClientsStore;
+            }
+            // Se ainda estiver vazio mas há conexão com Firestore, recarrega automaticamente da nuvem (sem precisar dar F5)
+            if ((!Array.isArray(clients) || clients.length === 0) && Utils.Cloud && typeof Utils.Cloud.reloadClientsFromCloud === 'function' && !window._reloadingClientsFromCloud) {
+                window._reloadingClientsFromCloud = true;
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 2rem; color: var(--text-secondary);">🔄 Carregando cadastro de clientes...</td></tr>';
+                Utils.Cloud.reloadClientsFromCloud().finally(() => { window._reloadingClientsFromCloud = false; });
+                return;
+            }
 
             // Se filterParam for um evento (onchange do checkbox), ignora e pega do input
             let term = (typeof filterParam === 'string' ? filterParam : (searchInput?.value || '')).toLowerCase();

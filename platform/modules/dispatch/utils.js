@@ -246,7 +246,7 @@ const Utils = {
 
     // v3.11.74: Libera espaço no localStorage removendo chaves grandes não-críticas
     _freeStorageSpace: (keepKey) => {
-        const CRITICAL_KEYS = ['carrier_list', 'carrier_configs', 'freight_tables', 'company_data', 'app_users', 'carrier_info_v2'];
+        const CRITICAL_KEYS = ['carrier_list', 'carrier_configs', 'freight_tables', 'company_data', 'app_users', 'carrier_info_v2', 'clients'];
         const EVICTABLE = ['delivery_history', 'invoice_history', 'dispatches']; // app_romaneios removido v3.22.5: nunca vai ao localStorage
         const tenantId = Utils.Cloud && Utils.Cloud.tenantId ? Utils.Cloud.tenantId : '';
         let freed = 0;
@@ -571,52 +571,146 @@ const Utils = {
 
         _dispatchesDbCache: null,
         _dispatchesDbCacheTime: 0,
+        _dispatchesDbInflight: null,
+
+        // v3.25.12: Atualização incremental do cache (evita re-baixar 4.100+ docs do Firestore a cada carga/onSnapshot)
+        upsertDispatchInCache(item) {
+            if (!item) return;
+            const id = String(item.id || item.codigo || '');
+            if (!id) return;
+            if (Array.isArray(this._dispatchesDbCache)) {
+                const idx = this._dispatchesDbCache.findIndex(d => d && String(d.id || d.codigo) === id);
+                if (idx !== -1) this._dispatchesDbCache[idx] = { ...this._dispatchesDbCache[idx], ...item };
+                else this._dispatchesDbCache.unshift(item);
+                this._dispatchesDbCacheTime = Date.now();
+            }
+            if (Array.isArray(Utils._fullDispatchesHistoryCache)) {
+                const idx2 = Utils._fullDispatchesHistoryCache.findIndex(d => d && String(d.id || d.codigo) === id);
+                if (idx2 !== -1) Utils._fullDispatchesHistoryCache[idx2] = { ...Utils._fullDispatchesHistoryCache[idx2], ...item };
+                else Utils._fullDispatchesHistoryCache.unshift(item);
+            }
+        },
+
+        removeDispatchFromCache(id) {
+            const sid = String(id || '');
+            if (!sid) return;
+            if (Array.isArray(this._dispatchesDbCache)) {
+                this._dispatchesDbCache = this._dispatchesDbCache.filter(d => d && String(d.id || d.codigo) !== sid);
+                this._dispatchesDbCacheTime = Date.now();
+            }
+            if (Array.isArray(Utils._fullDispatchesHistoryCache)) {
+                Utils._fullDispatchesHistoryCache = Utils._fullDispatchesHistoryCache.filter(d => d && String(d.id || d.codigo) !== sid);
+            }
+        },
+
+        // v3.25.12: Recarrega clientes da melhor fonte do Firestore (Caminho A vs Caminho B) sob demanda
+        async reloadClientsFromCloud() {
+            this._resolveTenantId();
+            if (!this.hasTenant() || !window.db) return Utils.getStorage('clients') || [];
+            try {
+                let bestArray = [];
+                const [doc, metaDoc] = await Promise.all([
+                    window.db.collection('tenants').doc(this.tenantId).collection('legacy_store').doc('clients').get(),
+                    window.db.collection('tenants').doc(this.tenantId).collection('legacy_store').doc('clients__meta').get()
+                ]);
+                if (doc.exists) {
+                    const docData = doc.data();
+                    if (docData.isChunked && docData.chunkCount > 0) {
+                        const arrayA = await this.loadChunks('clients', docData.chunkCount);
+                        if (arrayA.length > bestArray.length) bestArray = arrayA;
+                    } else if (docData.content && docData.content.length > 2) {
+                        try {
+                            const parsedA = JSON.parse(docData.content);
+                            if (Array.isArray(parsedA) && parsedA.length > bestArray.length) bestArray = parsedA;
+                        } catch (_) {}
+                    }
+                }
+                if (metaDoc.exists) {
+                    const meta = metaDoc.data();
+                    const totalChunks = meta.totalChunks || 0;
+                    const metaCount = meta.totalCount || 0;
+                    if (totalChunks > 0 && (bestArray.length === 0 || metaCount > bestArray.length)) {
+                        const arrayB = await this._loadChunkedKey('clients', totalChunks);
+                        if (arrayB.length > bestArray.length) bestArray = arrayB;
+                    }
+                }
+                if (bestArray.length > 0) {
+                    Utils._memStore.clients = bestArray;
+                    try { localStorage.setItem(`tenant_${this.tenantId}_clients`, JSON.stringify(bestArray)); } catch (_) {}
+                    if (window._refreshClientVars) window._refreshClientVars(bestArray);
+                    if (window.renderClientsList) window.renderClientsList();
+                    console.log(`🔄 [Cloud] reloadClientsFromCloud recuperou ${bestArray.length} clientes.`);
+                }
+                return bestArray;
+            } catch (e) {
+                console.warn('[Cloud] reloadClientsFromCloud falhou:', e);
+                return Utils.getStorage('clients') || [];
+            }
+        },
 
         async getFullDispatchesHistory(filters = {}, forceRefresh = false) {
             let local = Utils.getStorage('dispatches') || [];
             let cloud = [];
 
             const now = Date.now();
-            const isCacheValid = !forceRefresh && Array.isArray(this._dispatchesDbCache) && this._dispatchesDbCache.length > 0 && (now - this._dispatchesDbCacheTime < 60000);
+            // v3.25.12: Cache de 5 minutos (300s) + atualização incremental em memória + deduplicação de chamadas simultâneas
+            const CACHE_TTL_MS = 300000;
+            const isCacheValid = !forceRefresh && Array.isArray(this._dispatchesDbCache) && this._dispatchesDbCache.length > 0 && (now - this._dispatchesDbCacheTime < CACHE_TTL_MS);
 
             if (isCacheValid) {
                 cloud = this._dispatchesDbCache;
             } else if (this.hasTenant() && window.db) {
                 try {
-                    // Busca em paralelo dispatches_db + fallback legacy_store/dispatches (caso local tenha sido evictado)
-                    const refDb = window.db.collection('tenants').doc(this.tenantId).collection('dispatches_db');
-                    const refLegacy = window.db.collection('tenants').doc(this.tenantId).collection('legacy_store').doc('dispatches');
-                    const [snapshotResult, legacyResult] = await Promise.allSettled([refDb.get(), refLegacy.get()]);
+                    if (!forceRefresh && this._dispatchesDbInflight) {
+                        cloud = await this._dispatchesDbInflight;
+                    } else {
+                        const fetchPromise = (async () => {
+                            const refDb = window.db.collection('tenants').doc(this.tenantId).collection('dispatches_db');
+                            const refLegacy = window.db.collection('tenants').doc(this.tenantId).collection('legacy_store').doc('dispatches');
+                            const [snapshotResult, legacyResult] = await Promise.allSettled([refDb.get(), refLegacy.get()]);
 
-                    if (legacyResult.status === 'fulfilled' && legacyResult.value && legacyResult.value.exists) {
-                        const legData = legacyResult.value.data();
-                        if (legData && legData.content) {
-                            try {
-                                const parsedLeg = JSON.parse(legData.content);
-                                if (Array.isArray(parsedLeg) && parsedLeg.length > 0) {
-                                    const localMap = new Map();
-                                    local.forEach(d => { if (d) localMap.set(String(d.id || d.codigo), d); });
-                                    parsedLeg.forEach(d => { if (d && !localMap.has(String(d.id || d.codigo))) localMap.set(String(d.id || d.codigo), d); });
-                                    local = Array.from(localMap.values());
-                                    // Atualiza _memStore['dispatches'] apenas com o pacote operacional leve (legacy_store), nunca com os 4.100+ do dispatches_db
-                                    if (Utils._memStore && (!Array.isArray(Utils._memStore['dispatches']) || Utils._memStore['dispatches'].length < local.length)) {
-                                        Utils._memStore['dispatches'] = Utils._compactDispatchesForLocal(local);
-                                    }
+                            if (legacyResult.status === 'fulfilled' && legacyResult.value && legacyResult.value.exists) {
+                                const legData = legacyResult.value.data();
+                                if (legData && legData.content) {
+                                    try {
+                                        const parsedLeg = JSON.parse(legData.content);
+                                        if (Array.isArray(parsedLeg) && parsedLeg.length > 0) {
+                                            const localMap = new Map();
+                                            local.forEach(d => { if (d) localMap.set(String(d.id || d.codigo), d); });
+                                            parsedLeg.forEach(d => { if (d && !localMap.has(String(d.id || d.codigo))) localMap.set(String(d.id || d.codigo), d); });
+                                            local = Array.from(localMap.values());
+                                            if (Utils._memStore && (!Array.isArray(Utils._memStore['dispatches']) || Utils._memStore['dispatches'].length < local.length)) {
+                                                Utils._memStore['dispatches'] = Utils._compactDispatchesForLocal(local);
+                                            }
+                                        }
+                                    } catch (e) {}
                                 }
-                            } catch (e) {}
-                        }
-                    }
+                            }
 
-                    if (snapshotResult.status === 'fulfilled' && snapshotResult.value) {
-                        snapshotResult.value.forEach(doc => cloud.push(doc.data()));
-                        if (cloud.length > 0) {
-                            this._dispatchesDbCache = cloud;
-                            this._dispatchesDbCacheTime = now;
+                            const fetched = [];
+                            if (snapshotResult.status === 'fulfilled' && snapshotResult.value) {
+                                snapshotResult.value.forEach(doc => fetched.push(doc.data()));
+                                if (fetched.length > 0) {
+                                    this._dispatchesDbCache = fetched;
+                                    this._dispatchesDbCacheTime = Date.now();
+                                }
+                                console.log(`[Cloud] ${fetched.length} despachos carregados do Firestore (cache 5min atualizado).`);
+                                return fetched;
+                            } else if (snapshotResult.status === 'rejected') {
+                                console.error("Erro ao buscar dispatches_db:", snapshotResult.reason);
+                                return this._dispatchesDbCache || [];
+                            }
+                            return fetched;
+                        })();
+
+                        this._dispatchesDbInflight = fetchPromise;
+                        try {
+                            cloud = await fetchPromise;
+                        } finally {
+                            if (this._dispatchesDbInflight === fetchPromise) {
+                                this._dispatchesDbInflight = null;
+                            }
                         }
-                        console.log(`[Cloud] ${cloud.length} despachos carregados do Firestore (cache 60s atualizado).`);
-                    } else if (snapshotResult.status === 'rejected') {
-                        console.error("Erro ao buscar dispatches_db:", snapshotResult.reason);
-                        if (this._dispatchesDbCache) cloud = this._dispatchesDbCache;
                     }
                 } catch(e) {
                     console.error("Erro ao buscar histórico do banco:", e);
@@ -1046,10 +1140,11 @@ const Utils = {
                 }
             }
 
-            // 2. Anti-Rollback CRÍTICO para chaves de configuração (v3.11.63)
-            // Se a nuvem trouxer array vazio mas o local tem dados, MANTER o local e RE-HEALAR a nuvem
-            const CRITICAL_KEYS = ['carrier_list', 'freight_tables', 'carrier_configs'];
-            if (CRITICAL_KEYS.includes(key) && cloudContentString === '[]' && localContent && localContent !== '[]' && localContent !== 'null') {
+            // 2. Anti-Rollback CRÍTICO para chaves de configuração e clientes (v3.25.12)
+            // Se a nuvem trouxer array vazio mas o local/memória tem dados, MANTER o local e RE-HEALAR a nuvem
+            const CRITICAL_KEYS = ['carrier_list', 'freight_tables', 'carrier_configs', 'clients'];
+            const _hasMemClients = key === 'clients' && Array.isArray(Utils._memStore?.clients) && Utils._memStore.clients.length > 0;
+            if (CRITICAL_KEYS.includes(key) && cloudContentString === '[]' && (_hasMemClients || (localContent && localContent !== '[]' && localContent !== 'null'))) {
                 console.warn(`🛡️ [Anti-Rollback] Nuvem tem [] para "${key}" mas local tem dados. Mantendo local e re-enviando para nuvem.`);
                 try {
                     const localData = JSON.parse(localContent);
@@ -1069,11 +1164,21 @@ const Utils = {
                     console.log(`🔄 [SaaS] Atualizando local: ${key}`);
 
                     // clients vai para memória + localStorage (persistência entre reloads)
+                    // v3.25.12 FIX: Proteção contra snapshot vazio ou regressão por formato antigo/chunk parcial
                     if (key === 'clients') {
                         try {
                             const parsed = JSON.parse(cloudContentString);
+                            const prevMem = Array.isArray(Utils._memStore?.clients) ? Utils._memStore.clients : [];
+                            if (!Array.isArray(parsed) || parsed.length === 0) {
+                                if (prevMem.length > 0) {
+                                    console.warn(`🛡️ [Anti-Rollback Clients] Ignorado snapshot vazio da nuvem (mantidos ${prevMem.length} clientes em memória).`);
+                                    return;
+                                }
+                            } else if (prevMem.length > 20 && parsed.length < prevMem.length * 0.5) {
+                                console.warn(`🛡️ [Anti-Rollback Clients] Ignorado snapshot reduzido (${parsed.length} vs ${prevMem.length} em memória) para evitar apagão de clientes.`);
+                                return;
+                            }
                             Utils._memStore.clients = parsed;
-                            // Salva tb no localStorage para persistir entre reloads
                             try { localStorage.setItem(storageKey, cloudContentString); } catch(e) {}
                             if (window._refreshClientVars) window._refreshClientVars(parsed);
                             if (window.renderClientsList) window.renderClientsList();
@@ -1173,14 +1278,18 @@ const Utils = {
 
                         if (modified) {
                             const storageKey = Utils._storageKey('dispatches');
+                            const compacted = Utils._compactDispatchesForLocal ? Utils._compactDispatchesForLocal(local) : local;
                             try {
-                                localStorage.setItem(storageKey, JSON.stringify(local));
+                                localStorage.setItem(storageKey, JSON.stringify(compacted));
                             } catch (qErr) {
                                 Utils._freeStorageSpace('dispatches');
-                                try { localStorage.setItem(storageKey, JSON.stringify(local)); } catch (_) {}
+                                try { localStorage.setItem(storageKey, JSON.stringify(compacted)); } catch (_) {}
                             }
-                            Utils._memStore['dispatches'] = local;
-                            if (Utils.Cloud) Utils.Cloud._dispatchesDbCache = null;
+                            Utils._memStore['dispatches'] = compacted;
+                            // v3.25.12: Atualiza cache incrementalmente em vez de invalidar todos os 4.100+ docs
+                            if (Utils.Cloud && typeof Utils.Cloud.upsertDispatchInCache === 'function') {
+                                snapshot.forEach(doc => Utils.Cloud.upsertDispatchInCache(doc.data()));
+                            }
                             if (window.renderDashboard) window.renderDashboard();
                         }
                     });
