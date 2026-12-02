@@ -172,13 +172,24 @@ const DemandaApp = (function () {
         }
     }
 
+    function _badgeFilialHtml(filialNome, filialId) {
+        var nome = String(filialNome || (filialId && window.DemandaFilial ? DemandaFilial.nome(filialId) : '') || '').trim();
+        if (!nome) return '';
+        var up = nome.toUpperCase();
+        var cor = '#38bdf8';
+        if (up.indexOf('REDEN') >= 0 || Number(filialId) === 5) cor = '#10b981';
+        else if (up.indexOf('PALMAS') >= 0 || Number(filialId) === 2) cor = '#a78bfa';
+        else if (up.indexOf('PORTO') >= 0 || Number(filialId) === 3) cor = '#f59e0b';
+        return "<span style='font-size:.66rem;font-weight:700;padding:1px 6px;border-radius:4px;background:" + cor + "22;color:" + cor + ";border:1px solid " + cor + "55;white-space:nowrap'>🏢 " + _esc(nome) + "</span>";
+    }
+
     function executarBuscaManual(q) {
         var r = document.getElementById("searchResults");
         if (!r) return;
 
         r.innerHTML = "<div class='search-loading'>" +
             "<span class='material-icons-round spin' style='font-size:1.6rem;color:var(--primary-color)'>sync</span>" +
-            "<span>Buscando \"<strong>" + _esc(q) + "</strong>\" no ERP e catálogo...</span>" +
+            "<span>Buscando \"<strong>" + _esc(q) + "</strong>\" em todas as filiais e fornecedores...</span>" +
             "</div>";
 
         if (typeof DemandaSearch === "undefined" || typeof DemandaSearch.search !== "function") {
@@ -189,7 +200,7 @@ const DemandaApp = (function () {
         }
 
         var filId = (typeof window !== "undefined" && window.DemandaFilial) ? window.DemandaFilial.atual() : 1;
-        DemandaSearch.search(q, { filialId: filId, limit: 40 })
+        DemandaSearch.search(q, { filialId: filId, limit: 60 })
             .then(function (resultados) {
                 if (!resultados || resultados.length === 0) {
                     r.innerHTML = "<div style='padding:2.5rem 1.5rem;text-align:center;color:var(--text-secondary)'>" +
@@ -211,8 +222,8 @@ const DemandaApp = (function () {
                 _ultimosResultadosBusca = resultados;
 
                 var countHtml = "<div style='display:flex;justify-content:space-between;align-items:center;padding:.4rem .65rem;margin-bottom:.65rem;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);border-radius:6px;font-size:.78rem;color:#60a5fa'>" +
-                    "<span><strong style='color:#fff'>" + resultados.length + "</strong> " + (resultados.length === 1 ? "produto encontrado" : "produtos encontrados") + "</span>" +
-                    "<span style='font-size:.72rem;color:var(--text-secondary)'>Clique para adicionar à cotação</span>" +
+                    "<span><strong style='color:#fff'>" + resultados.length + "</strong> " + (resultados.length === 1 ? "opção encontrada" : "opções encontradas (filiais / fornecedores)") + "</span>" +
+                    "<span style='font-size:.72rem;color:var(--text-secondary)'>Escolha a filial e fornecedor desejados</span>" +
                     "</div>";
 
                 var cardsHtml = resultados.map(function (p, idx) {
@@ -221,11 +232,12 @@ const DemandaApp = (function () {
                     var prcAtacado = Number(p.valorAtacado || 0);
                     var refP = p.referencia || p.codigoFab || p.erpCodigoFab || p.codigoErp || p.erpProdutoId || "?";
                     var descP = p.erpProdutoDesc || p.descricao || "Sem descrição";
-                    var marcaP = p.fabricante || p.marca || "";
+                    var marcaP = p.fornecedor || p.fabricante || p.marca || "";
+                    var filBadge = _badgeFilialHtml(p.filialEstoqueNome, p.filialEstoqueId);
 
                     var badgeEstq = estq > 0
-                        ? "<span class='badge badge-stock'>🟢 Em Estoque (" + estq + " UN)</span>"
-                        : "<span class='badge badge-no-stock'>🟡 Sem Estoque (0 UN)</span>";
+                        ? "<span class='badge badge-stock'>🟢 Em Estoque (" + estq + " " + _esc(p.unidade || "UN") + ")</span>"
+                        : "<span class='badge badge-no-stock'>🟡 Sem Estoque (0 " + _esc(p.unidade || "UN") + ")</span>";
 
                     var matchTxt = (p.tipoMatch === "exato" || p.tipoMatch === "fab_exato" || (p.score && p.score >= 98))
                         ? "✓ Exato"
@@ -237,16 +249,16 @@ const DemandaApp = (function () {
                         ? "<span style='font-size:.68rem;color:var(--text-secondary);display:block'>Atacado: R$ " + prcAtacado.toFixed(2).replace(".", ",") + "</span>"
                         : "";
 
-                    return "<div class='product-card' onclick='DemandaApp.adicionarProdutoDoErp(" + idx + ")' title='Clique para adicionar à cotação'>" +
+                    return "<div class='product-card' onclick='DemandaApp.adicionarProdutoDoErp(" + idx + ")' title='Clique para adicionar esta opção à cotação'>" +
                         "<div class='product-thumb'><span class='material-icons-round'>build_circle</span></div>" +
                         "<div class='product-info'>" +
                         "<div class='product-desc' title='" + _esc(descP) + "'>" + _esc(descP) + "</div>" +
                         "<div class='product-meta'>" +
                         "<span class='product-ref'>" + _esc(refP) + "</span>" +
                         (p.codigoErp ? "<span style='font-size:.7rem;color:var(--text-secondary)'>Cód: <strong>" + _esc(p.codigoErp) + "</strong></span>" : "") +
-                        (marcaP ? "<span class='product-maker'>" + _esc(marcaP) + "</span>" : "") +
+                        (marcaP ? "<span class='product-maker' title='Fornecedor / Marca'>🏷️ " + _esc(marcaP) + "</span>" : "") +
                         "</div>" +
-                        "<div class='product-badges'>" + badgeEstq + badgeMatch + "</div>" +
+                        "<div class='product-badges' style='display:flex;flex-wrap:wrap;gap:.35rem;align-items:center'>" + filBadge + badgeEstq + badgeMatch + "</div>" +
                         "</div>" +
                         "<div style='display:flex;flex-direction:column;align-items:flex-end;gap:.35rem;flex-shrink:0'>" +
                         (precoStr ? "<span class='product-price'>" + precoStr + "</span>" + atacadoStr : "") +
@@ -299,6 +311,9 @@ const DemandaApp = (function () {
             erpCodigoFab: refP,
             erpProdutoDesc: descP,
             fabricante: marcaP,
+            filialEstoqueId: p.filialEstoqueId || (window.DemandaFilial ? DemandaFilial.atual() : 1),
+            filialEstoqueNome: p.filialEstoqueNome || (window.DemandaFilial ? DemandaFilial.nome(p.filialEstoqueId || DemandaFilial.atual()) : "1.CTR MATRIZ"),
+            _filialManual: !!p.filialEstoqueId,
             estoqueFilial: estq,
             precoUnitario: prc,
             preco: prc,
@@ -306,16 +321,16 @@ const DemandaApp = (function () {
         };
 
         var existente = _itens.find(function (it) {
-            return (novoItem.erpProdutoId && it.erpProdutoId === novoItem.erpProdutoId) ||
-                (novoItem.refOriginal && it.refOriginal && it.refOriginal.toUpperCase() === novoItem.refOriginal.toUpperCase());
+            return novoItem.erpProdutoId && it.erpProdutoId === novoItem.erpProdutoId &&
+                Number(it.filialEstoqueId || 1) === Number(novoItem.filialEstoqueId || 1);
         });
 
         if (existente) {
             existente.qtdeSolicitada = (existente.qtdeSolicitada || 1) + 1;
-            _toast("Quantidade de " + refP + " aumentada para " + existente.qtdeSolicitada + " na cotação!", "info");
+            _toast("Quantidade de " + refP + " (" + novoItem.filialEstoqueNome + ") aumentada para " + existente.qtdeSolicitada + "!", "info");
         } else {
             _itens.push(novoItem);
-            _toast("Peça " + refP + " adicionada à cotação!", "success");
+            _toast("Peça " + refP + " (" + novoItem.filialEstoqueNome + ") adicionada à cotação!", "success");
         }
         renderItens();
     }
@@ -399,6 +414,7 @@ const DemandaApp = (function () {
             var refHtml = item.erpCodigoFab
                 ? "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:4px;'>" +
                 "<span style='color:#10b981;font-weight:700'>" + _esc(item.erpCodigoFab) + "</span>" +
+                (item.fabricante ? "<span style='font-size:.66rem;padding:1px 5px;border-radius:3px;background:rgba(148,163,184,.16);color:#cbd5e1;font-weight:600'>" + _esc(item.fabricante) + "</span>" : "") +
                 "<button type='button' onclick='DemandaApp.desvincularItemCotacao(" + i + ")' title='Desvincular produto ERP' style='background:rgba(239,68,68,.12);border:none;border-radius:3px;color:#ef4444;cursor:pointer;padding:1px 5px;font-size:.68rem;font-weight:700;display:inline-flex;align-items:center;'>✕</button>" +
                 "</div>" +
                 (item.refOriginal && item.refOriginal !== item.erpCodigoFab ? "<span style='display:block;font-size:.68rem;color:var(--text-secondary);font-weight:normal'>Orig: " + _esc(item.refOriginal) + "</span>" : "")
@@ -411,10 +427,13 @@ const DemandaApp = (function () {
                 : (_esc(item.descOriginal) || "—");
 
             var badgeStatus = "";
+            var filCotBadge = (item.erpProdutoId && (item.filialEstoqueNome || item.filialEstoqueId))
+                ? "<div style='margin-top:2px'>" + _badgeFilialHtml(item.filialEstoqueNome, item.filialEstoqueId) + "</div>"
+                : "";
             if (item.status === "estoque_disponivel") {
-                badgeStatus = "<span style='font-size:.72rem;padding:.15rem .5rem;border-radius:10px;background:rgba(16,185,129,.15);color:#10b981;font-weight:700'>🟢 Em Estoque (" + (item.estoqueFilial || 0) + ")</span>";
+                badgeStatus = "<span style='font-size:.72rem;padding:.15rem .5rem;border-radius:10px;background:rgba(16,185,129,.15);color:#10b981;font-weight:700'>🟢 Em Estoque (" + (item.estoqueFilial || 0) + ")</span>" + filCotBadge;
             } else if (item.status === "sem_estoque") {
-                badgeStatus = "<span style='font-size:.72rem;padding:.15rem .5rem;border-radius:10px;background:rgba(239,68,68,.15);color:#ef4444;font-weight:700'>🟡 Sem Estoque</span>";
+                badgeStatus = "<span style='font-size:.72rem;padding:.15rem .5rem;border-radius:10px;background:rgba(239,68,68,.15);color:#ef4444;font-weight:700'>🟡 Sem Estoque</span>" + filCotBadge;
             } else {
                 badgeStatus = "<span style='font-size:.72rem;padding:.15rem .5rem;border-radius:10px;background:rgba(99,102,241,.15);color:#6366f1'>Recebida</span>";
             }
@@ -495,11 +514,11 @@ const DemandaApp = (function () {
         if (!window.DemandaFilial || !DemandaFilial.temDadosPorFilial()) return;
         var mudou = false;
         _itens.forEach(function (it) {
-            if (!it.erpProdutoId) return;
+            if (!it.erpProdutoId || it._filialManual) return;
             var pf = DemandaFilial.preco(it.erpProdutoId);
             if (pf.exato && pf.v > 0 && it.precoUnitario !== pf.v) { it.precoUnitario = pf.v; mudou = true; }
             var ef = DemandaFilial.estoque(it.erpProdutoId);
-            if (ef !== null && it.estoqueFilial !== ef) { it.estoqueFilial = ef; mudou = true; }
+            if (ef !== null && it.estoqueFilial !== ef) { it.estoqueFilial = ef; it.filialEstoqueId = DemandaFilial.atual(); it.filialEstoqueNome = DemandaFilial.nome(it.filialEstoqueId); mudou = true; }
         });
         if (mudou) renderItens();
     }
@@ -2279,20 +2298,136 @@ const DemandaApp = (function () {
             if (btnClear) btnClear.style.display = "inline-block";
         }
 
-        // Auto-match prévio para conferência contra base de 10.896 SKUs da Central Peças
+    function _renderConfMatchHtml(item, i) {
+        var m = item && item._match;
+        if (!m) {
+            return "<button type='button' onclick='event.stopPropagation(); DemandaApp.buscarErpConferenciaItem(" + i + ")' style='background:rgba(59,130,246,.1);border:1px dashed rgba(59,130,246,.35);border-radius:4px;padding:.12rem .4rem;color:#60a5fa;font-size:.69rem;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;'><span class='material-icons-round' style='font-size:.75rem'>search</span> Vincular Manualmente</button>";
+        }
+
+        var tlMap = {
+            'cod_fab_exato': 'Exato',
+            'cross_ref_exato': 'Cross-Ref',
+            'prefixo_oem_removido': 'Prefixo OEM',
+            'zeros_removidos': 'Sem Zeros',
+            'ocr_letra_o_para_zero': 'OCR Corrigido',
+            'ocr_letra_i_para_um': 'OCR Corrigido',
+            'ocr_zero_para_c': 'OCR Corrigido',
+            'rolamento_normativo': 'Rolamento',
+            'cod_cnh_na_descricao': 'CNH Descrição',
+            'codigo_na_descricao': 'Cód. Descrição',
+            'dimensao_fixador': 'Dimensão',
+            'concorrente_map': 'Concorrente',
+            'ref_alternativa': 'Substituto',
+            'manual_conferencia': 'Manual'
+        };
+        var matchBadgeTipo = m.tipoMatch ? (" <span style='font-size:.64rem;font-weight:700;padding:1px 5px;border-radius:3px;background:rgba(16,185,129,.22);color:#10b981;margin-left:3px'>[" + (tlMap[m.tipoMatch] || m.tipoMatch) + "]</span>") : "";
+        var filBadge = _badgeFilialHtml(m.filialEstoqueNome, m.filialEstoqueId);
+        var fornStr = (m.fornecedor || m.fabricante || m.marca) ? (" <span style='font-size:.66rem;padding:1px 5px;border-radius:3px;background:rgba(148,163,184,.18);color:#cbd5e1;font-weight:700'>🏷️ " + _esc(m.fornecedor || m.fabricante || m.marca) + "</span>") : "";
+
+        var headerPill = "<div style='display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;width:100%;font-size:.72rem;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.25);border-radius:4px;padding:.2rem .42rem;color:#10b981'>" +
+            "<span class='material-icons-round' style='font-size:.85rem'>" + (m.estoqueFilial > 0 ? "check_circle" : "inventory_2") + "</span>" +
+            "<span><strong>" + _esc(m.erpCodigoFab || m.erpProdutoId) + "</strong>" + matchBadgeTipo + fornStr + " " + filBadge + " — " + _esc(m.erpProdutoDesc) + "</span>" +
+            "<span style='margin-left:auto;color:" + (m.estoqueFilial > 0 ? "#10b981" : "#f59e0b") + ";font-weight:700;white-space:nowrap'>" +
+            (m.estoqueFilial > 0 ? ("Estq: " + m.estoqueFilial + " un") : "Sem Estoque") +
+            (m.precoUnitario > 0 ? (" · R$ " + m.precoUnitario.toFixed(2).replace(".", ",")) : "") +
+            "</span>" +
+            "<button type='button' onclick='event.stopPropagation(); DemandaApp.buscarErpConferenciaItem(" + i + ")' title='Comparar / buscar outra opção no ERP' style='background:rgba(59,130,246,.16);border:none;border-radius:3px;color:#60a5fa;cursor:pointer;padding:1px 5px;font-weight:700;font-size:.68rem;display:inline-flex;align-items:center;gap:2px'><span class='material-icons-round' style='font-size:.78rem'>compare_arrows</span> Outras</button>" +
+            "<button type='button' onclick='event.stopPropagation(); DemandaApp.desvincularConferenciaItem(" + i + ")' title='Desvincular produto deste item' style='background:rgba(239,68,68,.15);border:none;border-radius:3px;color:#ef4444;cursor:pointer;padding:1px 5px;font-weight:700;font-size:.72rem;display:inline-flex;align-items:center;'>✕</button>" +
+            "</div>";
+
+        var opcoes = Array.isArray(item._matchOpcoes) ? item._matchOpcoes : [];
+        var opcoesHtml = "";
+        if (opcoes.length > 1) {
+            opcoesHtml = "<div style='margin-top:4px;padding:4px 6px;background:rgba(15,23,42,.55);border:1px solid rgba(56,189,248,.22);border-radius:5px;width:100%;box-sizing:border-box'>" +
+                "<div style='font-size:.66rem;color:#7dd3fc;font-weight:700;margin-bottom:3px'>⚡ " + opcoes.length + " opções disponíveis (escolha Filial / Fornecedor):</div>" +
+                "<div style='display:flex;flex-wrap:wrap;gap:4px'>" +
+                opcoes.map(function (op, optIdx) {
+                    var ativo = String(op.erpProdutoId) === String(m.erpProdutoId) && Number(op.filialEstoqueId || 1) === Number(m.filialEstoqueId || 1);
+                    var estqOp = Number(op.estoqueFilial || 0);
+                    var prcOp = Number(op.precoUnitario || op.preco || 0);
+                    var fNome = (op.filialCurta || op.filialEstoqueNome || ('Filial ' + (op.filialEstoqueId || 1)));
+                    var marcaOp = op.fornecedor || op.fabricante || op.marca || '';
+                    return "<button type='button' onclick='event.stopPropagation(); DemandaApp.selecionarOpcaoConferencia(" + i + "," + optIdx + ")' " +
+                        "title='" + _esc((op.erpCodigoFab || '') + ' · ' + (op.erpProdutoDesc || '') + ' (' + (op.filialEstoqueNome || fNome) + ')') + "' " +
+                        "style='cursor:pointer;border-radius:4px;padding:2px 6px;font-size:.66rem;font-weight:" + (ativo ? "700" : "600") + ";display:inline-flex;align-items:center;gap:4px;" +
+                        "background:" + (ativo ? "rgba(16,185,129,.22)" : "rgba(255,255,255,.04)") + ";" +
+                        "border:1px solid " + (ativo ? "#10b981" : (estqOp > 0 ? "rgba(148,163,184,.32)" : "rgba(245,158,11,.25)")) + ";" +
+                        "color:" + (ativo ? "#ecfdf5" : (estqOp > 0 ? "#e2e8f0" : "#94a3b8")) + "'>" +
+                        "<span>" + (ativo ? "●" : "○") + "</span>" +
+                        "<span style='color:#7dd3fc'>" + _esc(fNome) + "</span>" +
+                        (marcaOp ? "<span style='color:#cbd5e1'>· " + _esc(marcaOp) + "</span>" : "") +
+                        "<span style='color:" + (estqOp > 0 ? "#34d399" : "#f59e0b") + "'>· " + (estqOp > 0 ? (estqOp + " un") : "0 un") + "</span>" +
+                        (prcOp > 0 ? "<span style='color:#94a3b8'>· R$ " + prcOp.toFixed(2).replace(".", ",") + "</span>" : "") +
+                        "</button>";
+                }).join("") +
+                "</div></div>";
+        }
+        return headerPill + opcoesHtml;
+    }
+
+    function _atualizarConfRowDOM(i) {
+        var item = _importItensTemp && _importItensTemp[i];
+        if (!item) return;
+        var matchEl = document.getElementById("conf-match-" + i);
+        var statusEl = document.getElementById("conf-status-" + i);
+        var m = item._match;
+        if (matchEl) {
+            matchEl.style.display = "block";
+            matchEl.innerHTML = _renderConfMatchHtml(item, i);
+        }
+        if (statusEl) {
+            if (m) {
+                statusEl.style.color = (m.estoqueFilial > 0 ? "var(--accent-success)" : "#f59e0b");
+                statusEl.innerHTML = "<span class='material-icons-round' style='font-size:.85rem'>" + (m.estoqueFilial > 0 ? "inventory" : "inventory_2") + "</span> " + (m.estoqueFilial > 0 ? "Em Estoque" : "Sem Estoque");
+            } else {
+                statusEl.style.color = "var(--text-secondary)";
+                statusEl.innerHTML = "<span class='material-icons-round' style='font-size:.85rem'>help_outline</span> Não Vinculado";
+            }
+        }
+    }
+
+    function selecionarOpcaoConferencia(idx, optIdx) {
+        var item = _importItensTemp && _importItensTemp[idx];
+        if (!item || !Array.isArray(item._matchOpcoes) || !item._matchOpcoes[optIdx]) return;
+        var escolhida = Object.assign({}, item._matchOpcoes[optIdx]);
+        escolhida._selecionadoManualmente = true;
+        item._match = escolhida;
+        item._manualUnlinked = false;
+        _atualizarConfRowDOM(idx);
+        _toast("Opção selecionada: " + (escolhida.fornecedor || escolhida.fabricante || escolhida.erpCodigoFab) + " · " + (escolhida.filialEstoqueNome || ""), "info");
+    }
+
+    function _aplicarAutoMatchConf(item, concNome) {
+        if (typeof DemandaSearch === 'undefined') return null;
+        var filId = (window.DemandaFilial ? DemandaFilial.atual() : 1);
+        var payload = {
+            refOriginal: item.refOriginal,
+            descOriginal: item.descOriginal,
+            alternativas: item.alternativas || [],
+            precoConcorrente: item.precoConcorrente,
+            concorrenteNome: concNome || ''
+        };
+        if (typeof DemandaSearch.smartMatchAll === 'function') {
+            var opcoes = DemandaSearch.smartMatchAll(payload, { filialId: filId });
+            item._matchOpcoes = opcoes || [];
+            item._match = opcoes && opcoes.length ? Object.assign({}, opcoes[0]) : null;
+            return item._match;
+        }
+        if (typeof DemandaSearch.smartMatch === 'function') {
+            var m = DemandaSearch.smartMatch(payload, { filialId: filId });
+            item._matchOpcoes = (m && Array.isArray(m.opcoes)) ? m.opcoes : (m ? [m] : []);
+            item._match = m || null;
+            return item._match;
+        }
+        return null;
+    }
+        // Auto-match prévio para conferência contra base de 10.896 SKUs da Central Peças (todas filiais e fornecedores)
         var matchCount = 0;
+        var concNomeAtual = (typeof concFinal !== 'undefined' ? concFinal : '') || (_concorrenteAtual ? _concorrenteAtual.nome : '');
         itens.forEach(function (item) {
-            if (typeof DemandaSearch !== 'undefined' && typeof DemandaSearch.smartMatch === 'function') {
-                var m = DemandaSearch.smartMatch({
-                    refOriginal: item.refOriginal,
-                    descOriginal: item.descOriginal,
-                    precoConcorrente: item.precoConcorrente,
-                    concorrenteNome: concFinal || (_concorrenteAtual ? _concorrenteAtual.nome : '')
-                });
-                if (m) {
-                    item._match = m;
-                    matchCount++;
-                }
+            if (!item._manualUnlinked) {
+                var m = _aplicarAutoMatchConf(item, concNomeAtual);
+                if (m) matchCount++;
             }
         });
 
@@ -2314,37 +2449,7 @@ const DemandaApp = (function () {
             var incert = item.incerteza;
             var rowStyle = hasErr ? "opacity:.75" : "";
             var m = item._match;
-
-            var tlMap = {
-                'cod_fab_exato': 'Exato',
-                'cross_ref_exato': 'Cross-Ref',
-                'prefixo_oem_removido': 'Prefixo OEM',
-                'zeros_removidos': 'Sem Zeros',
-                'ocr_letra_o_para_zero': 'OCR Corrigido',
-                'ocr_letra_i_para_um': 'OCR Corrigido',
-                'ocr_zero_para_c': 'OCR Corrigido',
-                'rolamento_normativo': 'Rolamento',
-                'cod_cnh_na_descricao': 'CNH Descrição',
-                'codigo_na_descricao': 'Cód. Descrição',
-                'dimensao_fixador': 'Dimensão',
-                'concorrente_map': 'Concorrente',
-                'manual_conferencia': 'Manual'
-            };
-            var matchBadgeTipo = (m && m.tipoMatch) ? (" <span style='font-size:.65rem;font-weight:700;padding:1px 5px;border-radius:3px;background:rgba(16,185,129,.22);color:#10b981;margin-left:4px'>[" + (tlMap[m.tipoMatch] || m.tipoMatch) + "]</span>") : "";
-
-            var matchPill = m
-                ? "<div id='conf-match-" + i + "' style='margin-top:.25rem;display:flex;align-items:center;gap:.35rem;font-size:.72rem;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.25);border-radius:4px;padding:.15rem .4rem;color:#10b981'>" +
-                "<span class='material-icons-round' style='font-size:.85rem'>" + (m.estoqueFilial > 0 ? "check_circle" : "inventory_2") + "</span>" +
-                "<span><strong>" + _esc(m.erpCodigoFab || m.erpProdutoId) + "</strong>" + matchBadgeTipo + " — " + _esc(m.erpProdutoDesc) + "</span>" +
-                "<span style='margin-left:auto;color:" + (m.estoqueFilial > 0 ? "#10b981" : "#f59e0b") + ";font-weight:700'>" +
-                (m.estoqueFilial > 0 ? ("Estq: " + m.estoqueFilial + " un") : "Sem Estoque") +
-                (m.precoUnitario > 0 ? (" · R$ " + m.precoUnitario.toFixed(2).replace(".", ",")) : "") +
-                "</span>" +
-                "<button type='button' onclick='event.stopPropagation(); DemandaApp.desvincularConferenciaItem(" + i + ")' title='Desvincular produto deste item' style='background:rgba(239,68,68,.15);border:none;border-radius:3px;color:#ef4444;cursor:pointer;padding:1px 5px;margin-left:6px;font-weight:700;font-size:.72rem;display:inline-flex;align-items:center;'>✕</button>" +
-                "</div>"
-                : "<div id='conf-match-" + i + "' style='margin-top:.25rem;display:flex;align-items:center;'>" +
-                "<button type='button' onclick='event.stopPropagation(); DemandaApp.buscarErpConferenciaItem(" + i + ")' style='background:rgba(59,130,246,.1);border:1px dashed rgba(59,130,246,.35);border-radius:4px;padding:.12rem .4rem;color:#60a5fa;font-size:.69rem;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;'><span class='material-icons-round' style='font-size:.75rem'>search</span> Vincular Manualmente</button>" +
-                "</div>";
+            var matchPill = "<div id='conf-match-" + i + "' style='margin-top:.25rem'>" + _renderConfMatchHtml(item, i) + "</div>";
 
             var statusHtml = m
                 ? "<span id='conf-status-" + i + "' style='color:" + (m.estoqueFilial > 0 ? "var(--accent-success)" : "#f59e0b") + ";font-size:.72rem;font-weight:700;display:inline-flex;align-items:center;gap:.2rem'>" +
@@ -2410,18 +2515,9 @@ const DemandaApp = (function () {
         var concSel = document.getElementById("confSelectConcorrente");
         var concNome = concSel ? (concSel.value || "").trim() : (_concorrenteAtual ? _concorrenteAtual.nome : "");
         _importItensTemp.forEach(function (it) {
-            if (typeof DemandaSearch !== 'undefined' && typeof DemandaSearch.smartMatch === 'function') {
-                var m = DemandaSearch.smartMatch({
-                    refOriginal: it.refOriginal,
-                    descOriginal: it.descOriginal,
-                    precoConcorrente: it.precoConcorrente,
-                    concorrenteNome: concNome
-                });
-                if (m) {
-                    it._match = m;
-                    it._manualUnlinked = false;
-                    count++;
-                }
+            if (_aplicarAutoMatchConf(it, concNome)) {
+                it._manualUnlinked = false;
+                count++;
             }
         });
         _showConferencia(_importItensTemp);
@@ -2432,6 +2528,7 @@ const DemandaApp = (function () {
         if (!_importItensTemp || !_importItensTemp.length) return;
         _importItensTemp.forEach(function (it) {
             it._match = null;
+            it._opcoesMatch = [];
             it._manualUnlinked = true;
         });
         _showConferencia(_importItensTemp);
@@ -2441,17 +2538,9 @@ const DemandaApp = (function () {
     function desvincularConferenciaItem(idx) {
         if (!_importItensTemp || !_importItensTemp[idx]) return;
         _importItensTemp[idx]._match = null;
+        _importItensTemp[idx]._opcoesMatch = [];
         _importItensTemp[idx]._manualUnlinked = true;
-        var matchEl = document.getElementById("conf-match-" + idx);
-        var statusEl = document.getElementById("conf-status-" + idx);
-        if (matchEl) {
-            matchEl.style.display = "flex";
-            matchEl.innerHTML = "<button type='button' onclick='event.stopPropagation(); DemandaApp.buscarErpConferenciaItem(" + idx + ")' style='background:rgba(59,130,246,.1);border:1px dashed rgba(59,130,246,.35);border-radius:4px;padding:.12rem .4rem;color:#60a5fa;font-size:.69rem;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;'><span class='material-icons-round' style='font-size:.75rem'>search</span> Vincular Manualmente</button>";
-        }
-        if (statusEl) {
-            statusEl.style.color = "var(--text-secondary)";
-            statusEl.innerHTML = "<span class='material-icons-round' style='font-size:.85rem'>help_outline</span> Não Vinculado";
-        }
+        _atualizarConfRowDOM(idx);
     }
 
     function buscarErpConferenciaItem(idx) {
@@ -2478,39 +2567,10 @@ const DemandaApp = (function () {
         // Quando referencia ou descricao muda, recalcula auto-match em tempo real
         if (field === "ref" || field === "desc") {
             _importItensTemp[idx]._manualUnlinked = false;
-            if (typeof DemandaSearch !== 'undefined' && typeof DemandaSearch.smartMatch === 'function') {
-                var m = DemandaSearch.smartMatch({
-                    refOriginal: _importItensTemp[idx].refOriginal,
-                    descOriginal: _importItensTemp[idx].descOriginal,
-                    precoConcorrente: _importItensTemp[idx].precoConcorrente
-                });
-                _importItensTemp[idx]._match = m || null;
-                var matchEl = document.getElementById("conf-match-" + idx);
-                var statusEl = document.getElementById("conf-status-" + idx);
-                if (matchEl) {
-                    if (m) {
-                        matchEl.style.display = "flex";
-                        matchEl.innerHTML = "<span class='material-icons-round' style='font-size:.85rem'>" + (m.estoqueFilial > 0 ? "check_circle" : "inventory_2") + "</span>" +
-                            "<span><strong>" + _esc(m.erpCodigoFab || m.erpProdutoId) + "</strong> — " + _esc(m.erpProdutoDesc) + "</span>" +
-                            "<span style='margin-left:auto;color:" + (m.estoqueFilial > 0 ? "#10b981" : "#f59e0b") + ";font-weight:700'>" +
-                            (m.estoqueFilial > 0 ? ("Estq: " + m.estoqueFilial + " un") : "Sem Estoque") +
-                            (m.precoUnitario > 0 ? (" · R$ " + m.precoUnitario.toFixed(2).replace(".", ",")) : "") + "</span>" +
-                            "<button type='button' onclick='event.stopPropagation(); DemandaApp.desvincularConferenciaItem(" + idx + ")' title='Desvincular produto deste item' style='background:rgba(239,68,68,.15);border:none;border-radius:3px;color:#ef4444;cursor:pointer;padding:1px 5px;margin-left:6px;font-weight:700;font-size:.72rem;display:inline-flex;align-items:center;'>✕</button>";
-                    } else {
-                        matchEl.style.display = "flex";
-                        matchEl.innerHTML = "<button type='button' onclick='event.stopPropagation(); DemandaApp.buscarErpConferenciaItem(" + idx + ")' style='background:rgba(59,130,246,.1);border:1px dashed rgba(59,130,246,.35);border-radius:4px;padding:.12rem .4rem;color:#60a5fa;font-size:.69rem;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;'><span class='material-icons-round' style='font-size:.75rem'>search</span> Vincular Manualmente</button>";
-                    }
-                }
-                if (statusEl) {
-                    if (m) {
-                        statusEl.style.color = (m.estoqueFilial > 0 ? "var(--accent-success)" : "#f59e0b");
-                        statusEl.innerHTML = "<span class='material-icons-round' style='font-size:.85rem'>" + (m.estoqueFilial > 0 ? "inventory" : "inventory_2") + "</span> " + (m.estoqueFilial > 0 ? "Em Estoque" : "Sem Estoque");
-                    } else {
-                        statusEl.style.color = "var(--text-secondary)";
-                        statusEl.innerHTML = "<span class='material-icons-round' style='font-size:.85rem'>help_outline</span> Não Vinculado";
-                    }
-                }
-            }
+            var concSel = document.getElementById("confSelectConcorrente");
+            var concNome = concSel ? (concSel.value || "").trim() : (_concorrenteAtual ? _concorrenteAtual.nome : "");
+            _aplicarAutoMatchConf(_importItensTemp[idx], concNome);
+            _atualizarConfRowDOM(idx);
         }
 
         // Quando referencia muda, recalcula incerteza e atualiza badge de status se nao teve match
@@ -2622,15 +2682,12 @@ const DemandaApp = (function () {
 
         selecionados.forEach(function (item) {
             var m = item._manualUnlinked ? null : item._match;
-            if (!m && !item._manualUnlinked && typeof DemandaSearch !== 'undefined' && typeof DemandaSearch.smartMatch === 'function') {
-                m = DemandaSearch.smartMatch({
-                    refOriginal: item.refOriginal,
-                    descOriginal: item.descOriginal,
-                    precoConcorrente: item.precoConcorrente,
-                    concorrenteNome: concValor
-                });
+            if (!m && !item._manualUnlinked) {
+                m = _aplicarAutoMatchConf(item, concValor);
             }
             var prc = m ? (m.precoUnitario || m.preco || null) : null;
+            var filId = m && m.filialEstoqueId ? Number(m.filialEstoqueId) : null;
+            var filNome = m && m.filialEstoqueNome ? m.filialEstoqueNome : (filId && window.DemandaFilial && DemandaFilial.nome ? DemandaFilial.nome(filId) : null);
             _itens.push({
                 refOriginal: item.refOriginal,
                 descOriginal: item.descOriginal,
@@ -2640,8 +2697,12 @@ const DemandaApp = (function () {
                 erpProdutoId: m ? m.erpProdutoId : null,
                 erpCodigoFab: m ? (m.erpCodigoFab || m.referencia) : '',
                 erpProdutoDesc: m ? (m.erpProdutoDesc || m.descricao) : '',
-                fabricante: m ? (m.fabricante || m.marca) : '',
+                fabricante: m ? (m.fabricante || m.fornecedor || m.marca || '') : '',
+                fornecedor: m ? (m.fornecedor || m.fabricante || m.marca || '') : '',
                 estoqueFilial: m ? m.estoqueFilial : null,
+                filialEstoqueId: filId,
+                filialEstoqueNome: filNome,
+                _filialManual: Boolean(m && (m._selecionadoManualmente || filId)),
                 precoUnitario: prc,
                 preco: prc,
                 status: m ? (Number(m.estoqueFilial || 0) > 0 ? 'estoque_disponivel' : 'sem_estoque') : 'demanda_recebida'
@@ -4729,7 +4790,7 @@ const DemandaApp = (function () {
             return;
         }
 
-        DemandaSearch.search(q, { limit: 30 })
+        DemandaSearch.search(q, { filialId: (window.DemandaFilial ? DemandaFilial.atual() : 1), limit: 60 })
             .then(function (resultados) {
                 if (!resultados || resultados.length === 0) {
                     if (res) res.innerHTML = "<div style='text-align:center;padding:1.5rem;color:var(--text-secondary)'>" +
@@ -4741,26 +4802,26 @@ const DemandaApp = (function () {
                 }
 
                 // Ordenação inteligente:
-                // 1º: Códigos exatos com estoque
-                // 2º: Similares com estoque
-                // 3º: Códigos exatos sem estoque
-                // 4º: Similares sem estoque
-                // 5º: Demais opções
+                // Prioriza opções com estoque em qualquer filial + match exato/similar + filial atual
                 var qClean = q.toUpperCase().replace(/[\s\-\.\/]/g, "");
+                var filAtual = window.DemandaFilial && typeof DemandaFilial.atual === "function" ? Number(DemandaFilial.atual()) : 1;
                 resultados.sort(function (a, b) {
                     var aEstoque = Number(a.estoqueFilial || a.estoque || 0);
                     var bEstoque = Number(b.estoqueFilial || b.estoque || 0);
-                    var aScore = (a.tipoMatch === "exato" ? 200 : (a.tipoMatch === "similar" ? 150 : 100)) + (aEstoque > 0 ? 50 : 0);
-                    var bScore = (b.tipoMatch === "exato" ? 200 : (b.tipoMatch === "similar" ? 150 : 100)) + (bEstoque > 0 ? 50 : 0);
-                    return bScore - aScore;
+                    var aFilBonus = Number(a.filialEstoqueId) === filAtual ? 10 : 0;
+                    var bFilBonus = Number(b.filialEstoqueId) === filAtual ? 10 : 0;
+                    var aScore = (aEstoque > 0 ? 1000 : 0) + (a.tipoMatch === "exato" ? 200 : (a.tipoMatch === "similar" ? 150 : 100)) + aFilBonus;
+                    var bScore = (bEstoque > 0 ? 1000 : 0) + (b.tipoMatch === "exato" ? 200 : (b.tipoMatch === "similar" ? 150 : 100)) + bFilBonus;
+                    if (bScore !== aScore) return bScore - aScore;
+                    return bEstoque - aEstoque;
                 });
 
                 var headerHtml = "<div style='display:flex;justify-content:space-between;align-items:center;padding:.45rem .75rem;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.25);border-radius:6px;margin-bottom:.75rem'>" +
                     "<div style='font-size:.8rem;color:#60a5fa;font-weight:600'>" +
                     "<span class='material-icons-round' style='font-size:1rem;vertical-align:middle;margin-right:.3rem'>compare_arrows</span>" +
-                    resultados.length + (resultados.length === 1 ? " opção encontrada" : " opções encontradas para comparação") +
+                    resultados.length + (resultados.length === 1 ? " opção encontrada (filiais/fornecedores)" : " opções encontradas entre filiais e fornecedores") +
                     "</div>" +
-                    "<div style='font-size:.72rem;color:var(--text-secondary)'>Selecione ou adicione como alternativa</div>" +
+                    "<div style='font-size:.72rem;color:var(--text-secondary)'>Escolha filial e fornecedor para vincular</div>" +
                     "</div>";
 
                 var html = resultados.map(function (p, idx) {
@@ -4769,6 +4830,9 @@ const DemandaApp = (function () {
                     var temEstoque = estoque > 0;
                     var badgeCor = temEstoque ? "#10b981" : "#f59e0b";
                     var estoqTxt = temEstoque ? "Estoque: " + estoque + " UN" : "Sem Estoque (0 UN)";
+                    var fornNome = p.fornecedor || p.fabricante || "";
+                    var filNome = p.filialEstoqueNome || (p.filialEstoqueId && window.DemandaFilial && DemandaFilial.nome ? DemandaFilial.nome(p.filialEstoqueId) : null);
+                    var filBadge = _badgeFilialHtml(filNome, p.filialEstoqueId);
 
                     var refPrincipal = p.referencia || p.codigoFab || p.codigo || p.erpCodigoFab || "?";
                     var matchBadge = "";
@@ -4805,7 +4869,10 @@ const DemandaApp = (function () {
                         erpId: p.erpProdutoId || p.erpId || p.id || refPrincipal,
                         referencia: refPrincipal,
                         desc: p.erpProdutoDesc || p.descricao || p.nome || "",
-                        fabricante: p.fabricante || "",
+                        fabricante: p.fabricante || fornNome || "",
+                        fornecedor: fornNome || "",
+                        filialEstoqueId: p.filialEstoqueId || null,
+                        filialEstoqueNome: filNome || null,
                         estoque: estoque,
                         preco: p.preco || p.valorVenda || 0,
                         aplicacao: p.aplicacao || "",
@@ -4818,14 +4885,18 @@ const DemandaApp = (function () {
                         "<div style='display:flex;align-items:center;gap:.45rem;flex-wrap:wrap'>" +
                         "<span style='font-weight:700;font-size:.92rem;color:var(--text-primary);letter-spacing:.02em'>" + _esc(refPrincipal) + "</span>" +
                         matchBadge +
-                        (p.fabricante ? "<span style='font-size:.7rem;padding:.1rem .35rem;border-radius:4px;background:rgba(255,255,255,.08);color:var(--text-secondary);font-weight:600'>" + _esc(p.fabricante) + "</span>" : "") +
+                        (fornNome ? "<span style='font-size:.7rem;padding:.1rem .35rem;border-radius:4px;background:rgba(255,255,255,.08);color:var(--text-secondary);font-weight:600'>🏷️ " + _esc(fornNome) + "</span>" : "") +
+                        (p.erpProdutoId ? "<span style='font-size:.66rem;color:var(--text-muted)'>ERP #" + _esc(String(p.erpProdutoId)) + "</span>" : "") +
                         "</div>" +
                         "<div style='font-size:.79rem;color:var(--text-primary);margin-top:.2rem;font-weight:500'>" + _esc(p.erpProdutoDesc || p.descricao || "\u2014") + "</div>" +
                         appHtml +
                         crossHtml +
                         "</div>" +
                         "<div style='text-align:right;flex-shrink:0'>" +
+                        "<div style='display:flex;align-items:center;justify-content:flex-end;gap:.3rem;flex-wrap:wrap'>" +
+                        filBadge +
                         "<div style='font-size:.72rem;padding:.15rem .45rem;border-radius:5px;background:" + badgeCor + "22;color:" + badgeCor + ";font-weight:700;display:inline-block'>" + estoqTxt + "</div>" +
+                        "</div>" +
                         (p.preco || p.valorVenda ? "<div style='font-size:.85rem;font-weight:700;color:var(--text-primary);margin-top:.3rem'>R$ " + Number(p.preco || p.valorVenda).toFixed(2).replace(".", ",") + "</div>" : "") +
                         "</div>" +
                         "</div>" +
@@ -4859,11 +4930,18 @@ const DemandaApp = (function () {
             var prcCot = Number(produto.preco || 0);
             var refP = produto.referencia || produto.erpId || "";
 
+            var filCotId = produto.filialEstoqueId ? Number(produto.filialEstoqueId) : null;
+            var filCotNome = produto.filialEstoqueNome || (filCotId && window.DemandaFilial && DemandaFilial.nome ? DemandaFilial.nome(filCotId) : null);
+
             itemCot.erpProdutoId = String(produto.erpId || "");
             itemCot.erpCodigoFab = refP;
             itemCot.erpProdutoDesc = produto.desc || "";
-            itemCot.fabricante = produto.fabricante || "";
+            itemCot.fabricante = produto.fabricante || produto.fornecedor || "";
+            itemCot.fornecedor = produto.fornecedor || produto.fabricante || "";
             itemCot.estoqueFilial = estqCot;
+            itemCot.filialEstoqueId = filCotId;
+            itemCot.filialEstoqueNome = filCotNome;
+            itemCot._filialManual = Boolean(filCotId);
             itemCot.precoUnitario = prcCot;
             itemCot.preco = prcCot;
             itemCot.status = estqCot > 0 ? "estoque_disponivel" : "sem_estoque";
@@ -4875,7 +4953,7 @@ const DemandaApp = (function () {
             _buscaErpCotacaoIdx = null;
             _fecharBuscaERP();
             renderItens();
-            _toast("Peça " + refP + " vinculada ao item " + (cotIdx + 1) + " da cotação!", "success");
+            _toast("Peça " + refP + (filCotNome ? " (" + filCotNome + ")" : "") + " vinculada ao item " + (cotIdx + 1) + " da cotação!", "success");
             return;
         }
 
@@ -4886,6 +4964,8 @@ const DemandaApp = (function () {
             var estqConf = Number(produto.estoque || 0);
             var prcConf = Number(produto.preco || 0);
             var refP = produto.referencia || produto.erpId || "";
+            var filConfId = produto.filialEstoqueId ? Number(produto.filialEstoqueId) : null;
+            var filConfNome = produto.filialEstoqueNome || (filConfId && window.DemandaFilial && DemandaFilial.nome ? DemandaFilial.nome(filConfId) : null);
 
             var m = {
                 erpProdutoId: String(produto.erpId || ""),
@@ -4895,7 +4975,11 @@ const DemandaApp = (function () {
                 codigoFab: refP,
                 descricao: produto.desc || "",
                 erpProdutoDesc: produto.desc || "",
-                fabricante: produto.fabricante || "",
+                fabricante: produto.fabricante || produto.fornecedor || "",
+                fornecedor: produto.fornecedor || produto.fabricante || "",
+                filialEstoqueId: filConfId,
+                filialEstoqueNome: filConfNome,
+                _selecionadoManualmente: true,
                 estoqueFilial: estqConf,
                 saldoEstoque: estqConf,
                 preco: prcConf,
@@ -4905,31 +4989,22 @@ const DemandaApp = (function () {
                 tipoMatch: "manual_conferencia"
             };
             itemConf._match = m;
+            if (!Array.isArray(itemConf._opcoesMatch)) itemConf._opcoesMatch = [];
+            var jaExisteOpt = itemConf._opcoesMatch.some(function (op) {
+                return String(op.erpProdutoId) === String(m.erpProdutoId) && Number(op.filialEstoqueId || 0) === Number(m.filialEstoqueId || 0);
+            });
+            if (!jaExisteOpt) itemConf._opcoesMatch.unshift(m);
             itemConf._manualUnlinked = false;
 
             if (itemConf.refOriginal && typeof DemandaSearch !== "undefined" && typeof DemandaSearch.addConcorrenteMapping === "function") {
                 DemandaSearch.addConcorrenteMapping(itemConf.refOriginal, refP);
             }
 
-            var matchEl = document.getElementById("conf-match-" + cIdx);
-            var statusEl = document.getElementById("conf-status-" + cIdx);
-            if (matchEl) {
-                matchEl.style.display = "flex";
-                matchEl.innerHTML = "<span class='material-icons-round' style='font-size:.85rem'>" + (m.estoqueFilial > 0 ? "check_circle" : "inventory_2") + "</span>" +
-                    "<span><strong>" + _esc(m.erpCodigoFab || m.erpProdutoId) + "</strong> — " + _esc(m.erpProdutoDesc) + "</span>" +
-                    "<span style='margin-left:auto;color:" + (m.estoqueFilial > 0 ? "#10b981" : "#f59e0b") + ";font-weight:700'>" +
-                    (m.estoqueFilial > 0 ? ("Estq: " + m.estoqueFilial + " un") : "Sem Estoque") +
-                    (m.precoUnitario > 0 ? (" · R$ " + m.precoUnitario.toFixed(2).replace(".", ",")) : "") + "</span>" +
-                    "<button type='button' onclick='event.stopPropagation(); DemandaApp.desvincularConferenciaItem(" + cIdx + ")' title='Desvincular produto deste item' style='background:rgba(239,68,68,.15);border:none;border-radius:3px;color:#ef4444;cursor:pointer;padding:1px 5px;margin-left:6px;font-weight:700;font-size:.72rem;display:inline-flex;align-items:center;'>✕</button>";
-            }
-            if (statusEl) {
-                statusEl.style.color = (m.estoqueFilial > 0 ? "var(--accent-success)" : "#f59e0b");
-                statusEl.innerHTML = "<span class='material-icons-round' style='font-size:.85rem'>" + (m.estoqueFilial > 0 ? "inventory" : "inventory_2") + "</span> " + (m.estoqueFilial > 0 ? "Em Estoque" : "Sem Estoque");
-            }
+            _atualizarConfRowDOM(cIdx);
 
             _buscaErpConferenciaIdx = null;
             _fecharBuscaERP();
-            _toast("Peça " + refP + " vinculada ao item " + (cIdx + 1) + "!", "success");
+            _toast("Peça " + refP + (filConfNome ? " (" + filConfNome + ")" : "") + " vinculada ao item " + (cIdx + 1) + "!", "success");
             return;
         }
 
@@ -4940,12 +5015,17 @@ const DemandaApp = (function () {
 
         var estoque = Number(produto.estoque || 0);
         var novoStatus = estoque > 0 ? "estoque_disponivel" : "sem_estoque";
+        var filDemId = produto.filialEstoqueId ? Number(produto.filialEstoqueId) : null;
+        var filDemNome = produto.filialEstoqueNome || (filDemId && window.DemandaFilial && DemandaFilial.nome ? DemandaFilial.nome(filDemId) : null);
 
         var fields = {
             erpProdutoId: String(produto.erpId || ""),
             erpProdutoDesc: produto.desc || "",
             erpCodigoFab: produto.referencia || "",
-            fabricante: produto.fabricante || "",
+            fabricante: produto.fabricante || produto.fornecedor || "",
+            fornecedor: produto.fornecedor || produto.fabricante || "",
+            filialEstoqueId: filDemId,
+            filialEstoqueNome: filDemNome,
             estoqueFilial: estoque,
             preco: Number(produto.preco || 0),
             precoUnitario: Number(produto.preco || 0),
@@ -4966,7 +5046,7 @@ const DemandaApp = (function () {
             evento: "produto_vinculado",
             para: novoStatus,
             por: por,
-            obs: "ERP: " + (produto.erpId || "") + " | " + (produto.referencia || "") + (produto.tipoMatch === "similar" ? " (Similar Vinculado)" : "")
+            obs: "ERP: " + (produto.erpId || "") + " | " + (produto.referencia || "") + (filDemNome ? " [" + filDemNome + "]" : "") + (produto.tipoMatch === "similar" ? " (Similar Vinculado)" : "")
         };
 
         DemandaDB.updateItem(_demandaAtual.id, itemId, fields, tl)
@@ -4999,6 +5079,9 @@ const DemandaApp = (function () {
         var novoId = "item_alt_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
         var precoAlt = Number(produto.precoUnitario || produto.preco || 0);
 
+        var filAltId = produto.filialEstoqueId ? Number(produto.filialEstoqueId) : null;
+        var filAltNome = produto.filialEstoqueNome || (filAltId && window.DemandaFilial && DemandaFilial.nome ? DemandaFilial.nome(filAltId) : null);
+
         var novoItem = {
             id: novoId,
             demandaId: _demandaAtual.id,
@@ -5012,7 +5095,10 @@ const DemandaApp = (function () {
             erpProdutoId: String(produto.erpId || ""),
             erpProdutoDesc: produto.desc || "",
             erpCodigoFab: produto.referencia || "",
-            fabricante: produto.fabricante || "",
+            fabricante: produto.fabricante || produto.fornecedor || "",
+            fornecedor: produto.fornecedor || produto.fabricante || "",
+            filialEstoqueId: filAltId,
+            filialEstoqueNome: filAltNome,
             estoqueFilial: estoque,
             preco: precoAlt,
             precoUnitario: precoAlt,
@@ -6903,7 +6989,7 @@ const DemandaApp = (function () {
             return;
         }
 
-        DemandaSearch.search(q, { limit: 50 })
+        DemandaSearch.search(q, { filialId: (window.DemandaFilial ? DemandaFilial.atual() : 1), limit: 60 })
             .then(function (resultados) {
                 _pesquisaViewResultados = resultados || [];
                 _renderPesquisaView();
@@ -7003,19 +7089,26 @@ const DemandaApp = (function () {
 
             var refEsc = _esc(refP);
             var descEsc = _esc(p.descricao || p.erpProdutoDesc || '');
+            var fornPesq = p.fornecedor || p.fabricante || '';
+            var filPesqNome = p.filialEstoqueNome || (p.filialEstoqueId && window.DemandaFilial && DemandaFilial.nome ? DemandaFilial.nome(p.filialEstoqueId) : null);
+            var filPesqBadge = _badgeFilialHtml(filPesqNome, p.filialEstoqueId);
 
             return "<div class='card' style='padding:.85rem;display:flex;flex-direction:column;justify-content:space-between;border:1px solid rgba(255,255,255,.08)'>" +
                 "<div>" +
                 "<div style='display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem'>" +
                 "<div>" +
-                "<div style='display:flex;align-items:center;gap:.35rem'>" +
+                "<div style='display:flex;align-items:center;gap:.35rem;flex-wrap:wrap'>" +
                 "<span style='font-weight:700;font-size:.9rem;color:var(--text-primary)'>" + refEsc + "</span>" +
                 matchBadge +
                 "</div>" +
-                (p.fabricante ? "<span style='font-size:.7rem;color:var(--text-secondary);font-weight:600'>" + _esc(p.fabricante) + "</span>" : "") +
+                (fornPesq ? "<span style='font-size:.7rem;color:var(--text-secondary);font-weight:600'>🏷️ " + _esc(fornPesq) + "</span>" : "") +
+                (p.erpProdutoId ? "<span style='font-size:.65rem;color:var(--text-muted);margin-left:.3rem'>#" + _esc(String(p.erpProdutoId)) + "</span>" : "") +
                 "</div>" +
-                "<div style='text-align:right'>" +
+                "<div style='text-align:right;flex-shrink:0'>" +
+                "<div style='display:flex;align-items:center;justify-content:flex-end;gap:.25rem;flex-wrap:wrap'>" +
+                filPesqBadge +
                 "<span style='font-size:.68rem;padding:.12rem .4rem;border-radius:4px;background:" + badgeCor + "22;color:" + badgeCor + ";font-weight:700'>" + estoqTxt + "</span>" +
+                "</div>" +
                 (p.preco || p.valorVenda ? "<div style='font-size:.8rem;font-weight:700;color:var(--text-primary);margin-top:.2rem'>R$ " + Number(p.preco || p.valorVenda).toFixed(2).replace('.', ',') + "</div>" : "") +
                 "</div>" +
                 "</div>" +
@@ -9253,6 +9346,7 @@ const DemandaApp = (function () {
         _executarBuscaERP: _executarBuscaERP,
         _vincularProduto: _vincularProduto,
         _adicionarProdutoAlternativo: _adicionarProdutoAlternativo,
+        selecionarOpcaoConferencia: selecionarOpcaoConferencia,
         executarPesquisaPecasView: executarPesquisaPecasView,
         filtrarPesquisaView: filtrarPesquisaView,
         criarDemandaComPeca: criarDemandaComPeca,

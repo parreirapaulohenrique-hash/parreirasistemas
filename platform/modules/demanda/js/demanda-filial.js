@@ -47,6 +47,10 @@ const DemandaFilial = (() => {
         return n || (empId ? 'Filial ' + empId : '—');
     }
 
+    function nomeCurto(empId) {
+        return nome(empId).replace(/^\d+\s*\.\s*CTR\s+/i, '').trim();
+    }
+
     // ── Filial padrão do usuário ─────────────────────────────
     function padraoUsuario() {
         const v = Number(localStorage.getItem('demanda_filial_padrao_' + _login()) || 0);
@@ -108,8 +112,44 @@ const DemandaFilial = (() => {
 
     function temDadosPorFilial() { return !!(window.ERP_FILIAIS && window.ERP_FILIAIS.p); }
 
-    return { listar, nome, padraoUsuario, definirPadraoUsuario, atual, selecionada, definirAtual, resetarAtual,
-             filiaisDoCliente, preco, estoque, temDadosPorFilial };
+    /**
+     * Lista estoque e preço de TODAS as filiais para um produto.
+     * @param {string|number} prodId
+     * @param {number} [estoqueFallback]
+     * @returns {Array<{empId:number, nome:string, curto:string, estoque:number, preco:number}>}
+     */
+    function estoquesTodas(prodId, estoqueFallback) {
+        const id = String(prodId || '').trim();
+        const F = window.ERP_FILIAIS;
+        const lista = listar();
+        const temNoMapa = !!(F && F.e && id && F.e[id]);
+
+        return lista.map(f => {
+            let estq = 0;
+            if (temNoMapa) {
+                const idx = _idx(f.empId);
+                estq = idx >= 0 ? Number(F.e[id][idx] || 0) : 0;
+            } else if (f.empId === 1 && estoqueFallback != null) {
+                estq = Number(estoqueFallback || 0);
+            }
+            const prc = preco(id, f.empId);
+            return {
+                empId: f.empId,
+                nome: f.nome,
+                curto: nomeCurto(f.empId),
+                estoque: estq,
+                preco: prc ? Number(prc.v || 0) : 0
+            };
+        });
+    }
+
+    /** Retorna apenas as filiais que possuem estoque > 0 para o produto */
+    function filiaisComEstoque(prodId, estoqueFallback) {
+        return estoquesTodas(prodId, estoqueFallback).filter(f => f.estoque > 0);
+    }
+
+    return { listar, nome, nomeCurto, padraoUsuario, definirPadraoUsuario, atual, selecionada, definirAtual, resetarAtual,
+             filiaisDoCliente, preco, estoque, estoquesTodas, filiaisComEstoque, temDadosPorFilial };
 })();
 
 if (typeof window !== 'undefined') window.DemandaFilial = DemandaFilial;

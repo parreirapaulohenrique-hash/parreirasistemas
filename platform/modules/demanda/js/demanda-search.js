@@ -166,24 +166,55 @@ const DemandaSearch = (() => {
         return { v: 0, a: 0, c: 0 };
     }
 
-    function _estoqueFilialSku(sku) {
+    function _estoqueFilialSku(sku, empId) {
         var e1 = Number(sku[10] != null ? sku[10] : (sku[9] || 0));
         if (typeof window !== 'undefined' && window.DemandaFilial) {
-            var ef = window.DemandaFilial.estoque(String(sku[0] || ''));
+            var ef = window.DemandaFilial.estoque(String(sku[0] || ''), empId);
             if (ef !== null && ef !== undefined) return ef;
         }
         return e1;
     }
 
-    function _formatMatchResult(sku, score, tipoMatch) {
-        var estq = _estoqueFilialSku(sku);
+    function _formatMatchResult(sku, score, tipoMatch, filialOpt, todasComEstoque) {
         var codErp = String(sku[0] || '');
         var codFab = String(sku[38] || '');
         var desc = sku[1] || '';
-        var marca = sku[2] || '';
+        var marca = String(sku[2] || '').trim();
+        var subMarca = String(sku[3] || '').trim();
+        if (subMarca && subMarca !== 'NÃO INFORMADO' && subMarca !== marca) {
+            marca = marca ? (marca + ' / ' + subMarca) : subMarca;
+        }
+        var fallbackEstq = Number(sku[10] != null ? sku[10] : (sku[9] || 0));
+
+        if (!todasComEstoque && typeof window !== 'undefined' && window.DemandaFilial && typeof window.DemandaFilial.filiaisComEstoque === 'function') {
+            todasComEstoque = window.DemandaFilial.filiaisComEstoque(codErp, fallbackEstq);
+        }
+        todasComEstoque = Array.isArray(todasComEstoque) ? todasComEstoque : [];
+
+        var filialAtivaId = filialOpt
+            ? Number(filialOpt.empId)
+            : ((typeof window !== 'undefined' && window.DemandaFilial) ? Number(window.DemandaFilial.atual()) : 1);
+        var filialAtivaNome = filialOpt
+            ? filialOpt.nome
+            : ((typeof window !== 'undefined' && window.DemandaFilial) ? window.DemandaFilial.nome(filialAtivaId) : '1.CTR MATRIZ');
+        var filialCurta = (filialOpt && filialOpt.curto)
+            ? filialOpt.curto
+            : filialAtivaNome.replace(/^\d+\s*\.\s*CTR\s+/i, '').trim();
+
+        var estq = filialOpt ? Number(filialOpt.estoque || 0) : _estoqueFilialSku(sku, filialAtivaId);
+        var estoqueTotal = todasComEstoque.length > 0
+            ? todasComEstoque.reduce(function (acc, f) { return acc + Number(f.estoque || 0); }, 0)
+            : fallbackEstq;
+
         var prcData = _getErpPrice(codErp, codFab, sku);
-        var prcVenda = Number(prcData.v || 0);
+        var prcFilial = (filialOpt && Number(filialOpt.preco) > 0) ? Number(filialOpt.preco) : 0;
+        if (!prcFilial && typeof window !== 'undefined' && window.DemandaFilial && codErp) {
+            var pf = window.DemandaFilial.preco(codErp, filialAtivaId);
+            if (pf && pf.v > 0) prcFilial = pf.v;
+        }
+        var prcVenda = prcFilial > 0 ? prcFilial : Number(prcData.v || 0);
         var custo = Number(prcData.c || sku[11] || 0);
+
         return {
             erpProdutoId: codErp,
             codigoErp: codErp,
@@ -194,8 +225,17 @@ const DemandaSearch = (() => {
             erpProdutoDesc: desc,
             marca: marca,
             fabricante: marca,
+            fornecedor: marca,
+            unidade: String(sku[4] || 'UN'),
+            filialEstoqueId: filialAtivaId,
+            filialEstoqueNome: filialAtivaNome,
+            filialCurta: filialCurta,
             estoqueFilial: estq,
+            estoque: estq,
             saldoEstoque: estq,
+            estoqueTotal: estoqueTotal,
+            filiaisComEstoque: todasComEstoque,
+            estoqueOutrasFiliais: todasComEstoque.filter(function (f) { return f.empId !== filialAtivaId; }),
             preco: prcVenda,
             precoUnitario: prcVenda,
             precoVenda: prcVenda,
@@ -205,10 +245,67 @@ const DemandaSearch = (() => {
             valorCusto: custo,
             status: estq > 0 ? 'estoque_disponivel' : 'sem_estoque',
             score: score,
+            _rank: score,
             tipoMatch: tipoMatch,
+            _match: tipoMatch,
             confidencia: score >= 95 ? 'alta' : 'media',
+            _temEstoque: estq > 0,
+            _temEstoqueQualquer: estoqueTotal > 0,
+            _fonte: 'compact_skus_maxdata',
             _rawSku: sku
         };
+    }
+
+    /**
+     * Expande uma lista de candidatos SKUs em TODAS as opções selecionáveis pelo vendedor:
+     * - Todos os cadastros / fornecedores distintos (erpProdutoId diferente)
+     * - Todas as filiais onde há estoque positivo (independente da filial logada)
+     * Se um SKU não tiver estoque em nenhuma filial, mantém 1 entrada (0 UN) ao final da ordenação.
+     */
+    function _expandirOpcoesFiliaisEFornecedores(candidatos, filialPreferida) {
+        var filPref = Number(filialPreferida || ((typeof window !== 'undefined' && window.DemandaFilial) ? window.DemandaFilial.atual() : 1));
+        var porSku = new Map();
+
+        (candidatos || []).forEach(function (c) {
+            if (!c || !c.sku) return;
+            var id = String(c.sku[0] || '');
+            var prev = porSku.get(id);
+            if (!prev || Number(c.score || 0) > Number(prev.score || 0)) {
+                porSku.set(id, c);
+            }
+        });
+
+        var opcoes = [];
+        porSku.forEach(function (cand) {
+            var sku = cand.sku;
+            var codErp = String(sku[0] || '');
+            var fallbackEstq = Number(sku[10] != null ? sku[10] : (sku[9] || 0));
+            var comEstoque = (typeof window !== 'undefined' && window.DemandaFilial && typeof window.DemandaFilial.filiaisComEstoque === 'function')
+                ? window.DemandaFilial.filiaisComEstoque(codErp, fallbackEstq)
+                : (fallbackEstq > 0 ? [{ empId: 1, nome: '1.CTR MATRIZ', curto: 'MATRIZ', estoque: fallbackEstq, preco: 0 }] : []);
+
+            if (comEstoque.length > 0) {
+                comEstoque.forEach(function (fOpt) {
+                    opcoes.push(_formatMatchResult(sku, cand.score, cand.tipo, fOpt, comEstoque));
+                });
+            } else {
+                opcoes.push(_formatMatchResult(sku, cand.score, cand.tipo, null, comEstoque));
+            }
+        });
+
+        // Ordena: primeiro opções com estoque > 0, depois maior score, depois filial preferida, depois maior estoque
+        opcoes.sort(function (a, b) {
+            var aTem = a.estoqueFilial > 0 ? 1 : 0;
+            var bTem = b.estoqueFilial > 0 ? 1 : 0;
+            if (bTem !== aTem) return bTem - aTem;
+            if (b.score !== a.score) return b.score - a.score;
+            var aPref = a.filialEstoqueId === filPref ? 1 : 0;
+            var bPref = b.filialEstoqueId === filPref ? 1 : 0;
+            if (bPref !== aPref) return bPref - aPref;
+            return b.estoqueFilial - a.estoqueFilial;
+        });
+
+        return opcoes;
     }
 
     function _getConcorrenteMappings() {
@@ -245,21 +342,15 @@ const DemandaSearch = (() => {
         const qUp = q.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         const qNorm = qUp.replace(/[^A-Z0-9]/g, '');
         const qWords = qUp.split(/\s+/).filter(w => w.length >= 3);
-        const results = [];
+        const candidatos = [];
         const skus = window.COMPACT_SKUS;
 
         for (let i = 0; i < skus.length; i++) {
             const s = skus[i];
             const codErp = String(s[0] || '');
             const desc = String(s[1] || '').toUpperCase();
-            const marca = String(s[2] || '');
-            const estoque = _estoqueFilialSku(s);
             const codFab = String(s[38] || '');
             const crossRef = String(s[39] || '');
-
-            const prcData = _getErpPrice(codErp, codFab, s);
-            const precoVenda = Number(prcData.v || 0);
-            const custo = Number(prcData.c || s[11] || 0);
 
             const fabNorm = codFab.toUpperCase().replace(/[^A-Z0-9]/g, '');
             const crossNorm = crossRef.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -299,67 +390,47 @@ const DemandaSearch = (() => {
             }
 
             if (score > 0) {
-                results.push({
-                    erpProdutoId: codErp,
-                    codigoErp: codErp,
-                    referencia: codFab || codErp,
-                    codigoFab: codFab,
-                    descricao: s[1],
-                    marca: marca,
-                    fabricante: marca,
-                    estoque: estoque,
-                    saldoEstoque: estoque,
-                    estoqueFilial: estoque,
-                    preco: precoVenda,
-                    precoUnitario: precoVenda,
-                    precoVenda: precoVenda,
-                    valorVenda: precoVenda,
-                    valorAtacado: Number(prcData.a || precoVenda),
-                    custo: custo,
-                    valorCusto: custo,
-                    confidencia: score >= 95 ? 'alta' : 'media',
-                    _temEstoque: estoque > 0,
-                    _fonte: 'compact_skus_maxdata',
-                    _rank: score,
-                    _match: tipoMatch,
-                    _rawSku: s
-                });
+                candidatos.push({ sku: s, score: score, tipo: tipoMatch });
             }
         }
 
-        results.sort((a, b) => {
-            if (b._rank !== a._rank) return b._rank - a._rank;
-            return (b.estoque > 0 ? 1 : 0) - (a.estoque > 0 ? 1 : 0);
+        // Pré-limita os 40 melhores SKUs por score + estoque antes de expandir todas as filiais com estoque
+        candidatos.sort((a, b) => {
+            if (b.score !== a.score) return b.score - a.score;
+            const comEstA = _expandirOpcoesFiliaisEFornecedores([a], filialId).some(o => o.estoqueFilial > 0) ? 1 : 0;
+            const comEstB = _expandirOpcoesFiliaisEFornecedores([b], filialId).some(o => o.estoqueFilial > 0) ? 1 : 0;
+            return comEstB - comEstA;
         });
 
-        return results.slice(0, 25);
+        return _expandirOpcoesFiliaisEFornecedores(candidatos.slice(0, 40), filialId).slice(0, 60);
     }
 
     // ── Smart Match Especializado para Cotações e Concorrentes ────────
     /**
-     * Localiza o produto exato ou equivalente mais provável na base Central Peças
+     * Localiza TODAS as opções válidas (todos os fornecedores/cadastros e todas as filiais com estoque)
      * combinando referência de fábrica, código de concorrente, normalização de rolamentos e dimensões.
-     * NUNCA chuta produtos aleatórios se não houver correlação técnica forte.
      *
      * @param {object|string} itemOrQuery - { refOriginal, descOriginal, precoConcorrente, concorrenteNome }
-     * @param {object} opts
-     * @returns {object|null} Produto enriquecido para auto-vínculo
+     * @param {object} opts - { filialId }
+     * @returns {Array<object>} Lista ordenada de opções (cada opção representa 1 cadastro/fornecedor em 1 filial)
      */
-    function smartMatch(itemOrQuery, opts) {
+    function smartMatchAll(itemOrQuery, opts) {
         if (typeof window === 'undefined' || !Array.isArray(window.COMPACT_SKUS) || window.COMPACT_SKUS.length === 0) {
-            return null;
+            return [];
         }
+
+        var filialPref = (opts && opts.filialId)
+            ? Number(opts.filialId)
+            : ((typeof window !== 'undefined' && window.DemandaFilial) ? Number(window.DemandaFilial.atual()) : 1);
 
         var refOrig = '';
         var descOrig = '';
-        var precoConc = null;
 
         if (typeof itemOrQuery === 'string') {
             refOrig = itemOrQuery;
         } else if (itemOrQuery && typeof itemOrQuery === 'object') {
             refOrig = itemOrQuery.refOriginal || itemOrQuery.referencia || itemOrQuery.ref || '';
             descOrig = itemOrQuery.descOriginal || itemOrQuery.descricao || itemOrQuery.desc || '';
-            precoConc = itemOrQuery.precoConcorrente != null ? Number(itemOrQuery.precoConcorrente) : null;
         }
 
         refOrig = String(refOrig || '').trim();
@@ -370,6 +441,9 @@ const DemandaSearch = (() => {
         var baseClean = baseRef.toUpperCase().replace(/[^A-Z0-9]/g, '');
         var descUpper = descOrig.toUpperCase();
         var skus = window.COMPACT_SKUS;
+
+        var candidatos = [];
+        var achouCamadaForte = false;
 
         // 1. Mapeamento direto de Código de Concorrente (ex: J.A. Agrícola -> Central Peças)
         var mapConcorrente = _getConcorrenteMappings();
@@ -392,12 +466,13 @@ const DemandaSearch = (() => {
                 var smDesc = String(sm[1] || '').toUpperCase();
                 if (smFab === targetClean || smErp === targetCode || smCross.indexOf(targetClean) >= 0) {
                     if (targetCode === '6004' && smDesc.indexOf('ARRUELA') < 0) continue;
-                    return _formatMatchResult(sm, 100, 'concorrente_map');
+                    candidatos.push({ sku: sm, score: 100, tipo: 'concorrente_map' });
+                    achouCamadaForte = true;
                 }
             }
         }
 
-        // 2. Busca por Código de Fabricante ou CrossRef Exato + Resoluções Avançadas (v3.4.0: Prefixos OEM, Zeros, OCR)
+        // 2. Busca por Código de Fabricante ou CrossRef Exato (TODOS os cadastros / fornecedores!)
         var codesToTest = [];
         function _addCandidate(candStr, candTipo, scoreBase) {
             if (!candStr) return;
@@ -407,22 +482,18 @@ const DemandaSearch = (() => {
             }
         }
 
-        // a) Referência Direta e Base Limpa
         _addCandidate(baseClean, 'cod_fab_exato', 100);
         _addCandidate(refClean, 'cod_fab_exato', 100);
 
-        // b) Código sem prefixo de montadora (ex: JD-RE199682 -> RE199682, CNH-84350623 -> 84350623)
         var semPrefixo = refOrig.replace(/^(?:JD|JOHN\s*DEERE|CNH|CASE(?:\s*IH)?|NEW\s*HOLLAND|NH|AGCO|MASSEY(?:\s*FERGUSON)?|MF|VALTRA|J\.?A\.?|JA|MAX)\s*[-_./:\s]\s*/i, '');
         if (semPrefixo && semPrefixo !== refOrig) {
             _addCandidate(_extractBaseRef(semPrefixo), 'prefixo_oem_removido', 99);
             _addCandidate(semPrefixo, 'prefixo_oem_removido', 98);
         }
 
-        // c) Código sem zeros à esquerda (ex: 00325494 -> 325494)
         if (/^0+[1-9]/.test(baseClean)) _addCandidate(baseClean.replace(/^0+/, ''), 'zeros_removidos', 99);
         if (/^0+[1-9]/.test(refClean)) _addCandidate(refClean.replace(/^0+/, ''), 'zeros_removidos', 99);
 
-        // d) Correções de ruídos de OCR (O <-> 0, I <-> 1, etc.)
         if (/[A-Z0-9]*O[A-Z0-9]*/i.test(refClean) && /\d{3,}/.test(refClean)) {
             _addCandidate(refClean.replace(/O/g, '0'), 'ocr_letra_o_para_zero', 97);
         }
@@ -433,11 +504,16 @@ const DemandaSearch = (() => {
             _addCandidate('C' + refClean.slice(1), 'ocr_zero_para_c', 96);
         }
 
-        // Executa busca para cada candidato de código
+        // Também inclui referências alternativas / substitutas se vierem no item (ex: John Deere)
+        if (itemOrQuery && Array.isArray(itemOrQuery.alternativas)) {
+            itemOrQuery.alternativas.forEach(function (alt) {
+                _addCandidate(alt, 'ref_alternativa', 95);
+            });
+        }
+
         for (var cIdx = 0; cIdx < codesToTest.length; cIdx++) {
             var cand = codesToTest[cIdx];
             var c = cand.c;
-            var exactCandidates = [];
             for (var i = 0; i < skus.length; i++) {
                 var s = skus[i];
                 var fabC = String(s[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -445,167 +521,175 @@ const DemandaSearch = (() => {
                 var crossC = String(s[39] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
                 if (c === fabC || c === erpC) {
-                    exactCandidates.push({ sku: s, score: cand.scoreBase, tipo: cand.tipo });
+                    candidatos.push({ sku: s, score: cand.scoreBase, tipo: cand.tipo });
+                    achouCamadaForte = true;
                 } else if (c.length >= 4 && crossC.indexOf(c) >= 0) {
-                    exactCandidates.push({ sku: s, score: Math.min(cand.scoreBase, 96), tipo: cand.tipo === 'cod_fab_exato' ? 'cross_ref_exato' : (cand.tipo + '_cross') });
+                    candidatos.push({
+                        sku: s,
+                        score: Math.min(cand.scoreBase, 96),
+                        tipo: cand.tipo === 'cod_fab_exato' ? 'cross_ref_exato' : (cand.tipo + '_cross')
+                    });
+                    achouCamadaForte = true;
                 }
             }
-            if (exactCandidates.length > 0) {
-                // Prioriza quem tem estoque positivo e maior score
-                exactCandidates.sort(function (a, b) {
-                    var estA = Number(a.sku[10] != null ? a.sku[10] : (a.sku[9] || 0));
-                    var estB = Number(b.sku[10] != null ? b.sku[10] : (b.sku[9] || 0));
-                    if (b.score !== a.score) return b.score - a.score;
-                    return (estB > 0 ? 1 : 0) - (estA > 0 ? 1 : 0);
-                });
-                return _formatMatchResult(exactCandidates[0].sku, exactCandidates[0].score, exactCandidates[0].tipo);
+        }
+
+        // 3. Normalização e Correspondência de Rolamentos (coleta todas as marcas/fornecedores!)
+        if (!achouCamadaForte) {
+            var bearingRegex = /\b(6\d{3}|5\d{3}|3\d{4}|F\d{5,6}|PF\d{5,6})\b/i;
+            var bMatch = refOrig.match(bearingRegex);
+            var bNum = null;
+            if (bMatch) {
+                bNum = bMatch[1].toUpperCase();
+            } else if (descUpper.indexOf('ROLAMENTO') >= 0) {
+                var numInRef = baseClean.match(/(\d{4,6})/);
+                if (numInRef) bNum = numInRef[1];
             }
-        }
 
-        // 3. Normalização e Correspondência de Rolamentos Industriais/Agrícolas
-        // (ex: 6006-2RS-C3/PFI -> 6006-2RS C3, F110390 -INA -> F110390 / PF110390)
-        var bearingRegex = /\b(6\d{3}|5\d{3}|3\d{4}|F\d{5,6}|PF\d{5,6})\b/i;
-        var bMatch = refOrig.match(bearingRegex);
-        var bNum = null;
-        if (bMatch) {
-            bNum = bMatch[1].toUpperCase();
-        } else if (descUpper.indexOf('ROLAMENTO') >= 0) {
-            var numInRef = baseClean.match(/(\d{4,6})/);
-            if (numInRef) bNum = numInRef[1];
-        }
+            if (bNum && bNum.length >= 4) {
+                for (var bIdx = 0; bIdx < skus.length; bIdx++) {
+                    var sb = skus[bIdx];
+                    var sbFabClean = String(sb[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    var sbCrossClean = String(sb[39] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    var sbDesc = String(sb[1] || '').toUpperCase();
 
-        if (bNum && bNum.length >= 4) {
-            var bCand = [];
-            for (var bIdx = 0; bIdx < skus.length; bIdx++) {
-                var sb = skus[bIdx];
-                var sbFabClean = String(sb[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                var sbCrossClean = String(sb[39] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                var sbDesc = String(sb[1] || '').toUpperCase();
-
-                if (sbDesc.indexOf('ROLAMENTO') >= 0) {
-                    if (sbFabClean.indexOf(bNum) >= 0 || sbCrossClean.indexOf(bNum) >= 0) {
-                        var bScore = 92;
-                        if (refClean.indexOf('2RS') >= 0 && sbFabClean.indexOf('2RS') >= 0) bScore += 4;
-                        if (refClean.indexOf('C3') >= 0 && sbFabClean.indexOf('C3') >= 0) bScore += 3;
-                        bCand.push({ sku: sb, score: bScore, tipo: 'rolamento_normativo' });
+                    if (sbDesc.indexOf('ROLAMENTO') >= 0) {
+                        if (sbFabClean.indexOf(bNum) >= 0 || sbCrossClean.indexOf(bNum) >= 0) {
+                            var bScore = 92;
+                            if (refClean.indexOf('2RS') >= 0 && sbFabClean.indexOf('2RS') >= 0) bScore += 4;
+                            if (refClean.indexOf('C3') >= 0 && sbFabClean.indexOf('C3') >= 0) bScore += 3;
+                            candidatos.push({ sku: sb, score: bScore, tipo: 'rolamento_normativo' });
+                            achouCamadaForte = true;
+                        }
                     }
                 }
             }
-            if (bCand.length > 0) {
-                bCand.sort(function (a, b) {
-                    var estA = Number(a.sku[10] != null ? a.sku[10] : (a.sku[9] || 0));
-                    var estB = Number(b.sku[10] != null ? b.sku[10] : (b.sku[9] || 0));
-                    if (b.score !== a.score) return b.score - a.score;
-                    return (estB > 0 ? 1 : 0) - (estA > 0 ? 1 : 0);
-                });
-                return _formatMatchResult(bCand[0].sku, bCand[0].score, bCand[0].tipo);
-            }
         }
 
-        // 4. Extração de Código Embutido na Descrição (v3.4.0: Alfanuméricos + Numéricos CNH de 6-10 dígitos)
-        var tokensDesc = descUpper.match(/[A-Z0-9\/\-\.]{4,}/g) || [];
-        for (var t = 0; t < tokensDesc.length; t++) {
-            var tokC = tokensDesc[t].replace(/[^A-Z0-9]/g, '');
-            var isAlfaNum = (tokC.length >= 4 && !/^[A-Z]+$/.test(tokC) && !/^[0-9]+$/.test(tokC));
-            var isNumericCNH = (tokC.length >= 6 && tokC.length <= 10 && /^[0-9]+$/.test(tokC) && /^(?:84|87|51|73|86|47|14|33|32|37|38|34)/.test(tokC));
+        // 4. Extração de Código Embutido na Descrição (coleta todos os SKUs compatíveis)
+        if (!achouCamadaForte) {
+            var tokensDesc = descUpper.match(/[A-Z0-9\/\-\.]{4,}/g) || [];
+            for (var t = 0; t < tokensDesc.length; t++) {
+                var tokC = tokensDesc[t].replace(/[^A-Z0-9]/g, '');
+                var isAlfaNum = (tokC.length >= 4 && !/^[A-Z]+$/.test(tokC) && !/^[0-9]+$/.test(tokC));
+                var isNumericCNH = (tokC.length >= 6 && tokC.length <= 10 && /^[0-9]+$/.test(tokC) && /^(?:84|87|51|73|86|47|14|33|32|37|38|34)/.test(tokC));
 
-            if (isAlfaNum || isNumericCNH) {
-                for (var j = 0; j < skus.length; j++) {
-                    var sj = skus[j];
-                    var fabJ = String(sj[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    var crossJ = String(sj[39] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    var erpJ = String(sj[0] || '');
-                    if (tokC === fabJ || tokC === erpJ) {
-                        return _formatMatchResult(sj, 96, isNumericCNH ? 'cod_cnh_na_descricao' : 'codigo_na_descricao');
-                    } else if (tokC.length >= 5 && crossJ.indexOf(tokC) >= 0) {
-                        return _formatMatchResult(sj, 94, 'cross_na_descricao');
+                if (isAlfaNum || isNumericCNH) {
+                    for (var j = 0; j < skus.length; j++) {
+                        var sj = skus[j];
+                        var fabJ = String(sj[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        var crossJ = String(sj[39] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        var erpJ = String(sj[0] || '');
+                        if (tokC === fabJ || tokC === erpJ) {
+                            candidatos.push({ sku: sj, score: 96, tipo: isNumericCNH ? 'cod_cnh_na_descricao' : 'codigo_na_descricao' });
+                            achouCamadaForte = true;
+                        } else if (tokC.length >= 5 && crossJ.indexOf(tokC) >= 0) {
+                            candidatos.push({ sku: sj, score: 94, tipo: 'cross_na_descricao' });
+                            achouCamadaForte = true;
+                        }
                     }
                 }
             }
         }
 
         // 5. Detecção de Dimensões de Parafusos/Fixadores
-        // ATENÇÃO: Dispara APENAS se a descrição contiver explicitamente fixadores (NUNCA para mangotes ou anéis!)
-        var isFastener = (descUpper.indexOf('PARAFUSO') >= 0 || descUpper.indexOf('BARRA') >= 0 || descUpper.indexOf('PRISIONEIRO') >= 0 || descUpper.indexOf('SEXTAVADO') >= 0);
-        if (isFastener) {
-            var dimMatch = descUpper.match(/(\d+)\s*[xX]\s*(\d+)/);
-            if (dimMatch) {
-                var dimCode = 'M' + dimMatch[1] + 'X' + dimMatch[2];
-                var dimClean = dimCode.replace(/[^A-Z0-9]/g, '');
-                for (var d = 0; d < skus.length; d++) {
-                    var sd = skus[d];
-                    var fabD = String(sd[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    var crossD = String(sd[39] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    var descD = String(sd[1] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    if (dimClean === fabD || crossD.indexOf(dimClean) >= 0 || descD.indexOf(dimClean) >= 0) {
-                        if (descUpper.indexOf('FLANG') >= 0 && String(sd[1] || '').toUpperCase().indexOf('FLANG') < 0) {
-                            continue;
+        if (!achouCamadaForte) {
+            var isFastener = (descUpper.indexOf('PARAFUSO') >= 0 || descUpper.indexOf('BARRA') >= 0 || descUpper.indexOf('PRISIONEIRO') >= 0 || descUpper.indexOf('SEXTAVADO') >= 0);
+            if (isFastener) {
+                var dimMatch = descUpper.match(/(\d+)\s*[xX]\s*(\d+)/);
+                if (dimMatch) {
+                    var dimCode = 'M' + dimMatch[1] + 'X' + dimMatch[2];
+                    var dimClean = dimCode.replace(/[^A-Z0-9]/g, '');
+                    for (var d = 0; d < skus.length; d++) {
+                        var sd = skus[d];
+                        var fabD = String(sd[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        var crossD = String(sd[39] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        var descD = String(sd[1] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        if (dimClean === fabD || crossD.indexOf(dimClean) >= 0 || descD.indexOf(dimClean) >= 0) {
+                            if (descUpper.indexOf('FLANG') >= 0 && String(sd[1] || '').toUpperCase().indexOf('FLANG') < 0) {
+                                continue;
+                            }
+                            candidatos.push({ sku: sd, score: 94, tipo: 'dimensao_fixador' });
+                            achouCamadaForte = true;
                         }
-                        return _formatMatchResult(sd, 94, 'dimensao_fixador');
                     }
                 }
             }
         }
 
         // 6. Porcas Auto-Travantes / Parlock
-        var isPorcaTrav = descUpper.indexOf('PORCA') >= 0 && (descUpper.indexOf('TRAV') >= 0 || descUpper.indexOf('PRESS') >= 0 || descUpper.indexOf('FREN') >= 0 || descUpper.indexOf('PARLOCK') >= 0 || descUpper.indexOf('PARLOC') >= 0);
-        if (isPorcaTrav) {
-            var diaMatch = descUpper.match(/(?:MA|M)\s*(\d+)|\b(\d+)\s*MM/);
-            if (diaMatch) {
-                var diaNum = diaMatch[1] || diaMatch[2];
-                var porcaTarget = 'M' + diaNum + ' PARLOCK';
-                var porcaTargetClean = porcaTarget.replace(/[^A-Z0-9]/g, '');
-                for (var p = 0; p < skus.length; p++) {
-                    var sp = skus[p];
-                    var fabP = String(sp[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    var descP = String(sp[1] || '').toUpperCase();
-                    if (fabP === porcaTargetClean || (descP.indexOf('PORCA') >= 0 && descP.indexOf('M' + diaNum) >= 0 && descP.indexOf('TRAVANTE') >= 0)) {
-                        return _formatMatchResult(sp, 93, 'porca_travante');
+        if (!achouCamadaForte) {
+            var isPorcaTrav = descUpper.indexOf('PORCA') >= 0 && (descUpper.indexOf('TRAV') >= 0 || descUpper.indexOf('PRESS') >= 0 || descUpper.indexOf('FREN') >= 0 || descUpper.indexOf('PARLOCK') >= 0 || descUpper.indexOf('PARLOC') >= 0);
+            if (isPorcaTrav) {
+                var diaMatch = descUpper.match(/(?:MA|M)\s*(\d+)|\b(\d+)\s*MM/);
+                if (diaMatch) {
+                    var diaNum = diaMatch[1] || diaMatch[2];
+                    var porcaTarget = 'M' + diaNum + ' PARLOCK';
+                    var porcaTargetClean = porcaTarget.replace(/[^A-Z0-9]/g, '');
+                    for (var p = 0; p < skus.length; p++) {
+                        var sp = skus[p];
+                        var fabP = String(sp[38] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        var descP = String(sp[1] || '').toUpperCase();
+                        if (fabP === porcaTargetClean || (descP.indexOf('PORCA') >= 0 && descP.indexOf('M' + diaNum) >= 0 && descP.indexOf('TRAVANTE') >= 0)) {
+                            candidatos.push({ sku: sp, score: 93, tipo: 'porca_travante' });
+                            achouCamadaForte = true;
+                        }
                     }
                 }
             }
         }
 
         // 7. Normalização e Expansão Semântica Agrícola ESTRITA
-        // EXIGE pelo menos 2 palavras técnicas distintas e específicas (ignorando stopwords genéricas)
-        var expDesc = descUpper
-            .replace(/\bLE\b/g, 'ESQUERDO')
-            .replace(/\bLD\b/g, 'DIREITO')
-            .replace(/\bCAL\b/g, 'CALIBRADORA')
-            .replace(/\bCUBRIDORA\b/g, 'COBRIDORA')
-            .replace(/\bFLANG\b/g, 'FLANGEADO');
+        if (!achouCamadaForte) {
+            var expDesc = descUpper
+                .replace(/\bLE\b/g, 'ESQUERDO')
+                .replace(/\bLD\b/g, 'DIREITO')
+                .replace(/\bCAL\b/g, 'CALIBRADORA')
+                .replace(/\bCUBRIDORA\b/g, 'COBRIDORA')
+                .replace(/\bFLANG\b/g, 'FLANGEADO');
 
-        var rawWords = expDesc.split(/[^A-Z0-9]+/).filter(function (w) { return w.length >= 3; });
-        var expWords = rawWords.filter(function (w) { return !_GENERIC_STOPWORDS[w]; });
+            var rawWords = expDesc.split(/[^A-Z0-9]+/).filter(function (w) { return w.length >= 3; });
+            var expWords = rawWords.filter(function (w) { return !_GENERIC_STOPWORDS[w]; });
 
-        if (expWords.length >= 2) {
-            var bestSku = null;
-            var bestHits = 0;
+            if (expWords.length >= 2) {
+                var estritas = [];
+                var parciais = [];
 
-            for (var k = 0; k < skus.length; k++) {
-                var sk = skus[k];
-                var skDesc = String(sk[1] || '').toUpperCase();
+                for (var k = 0; k < skus.length; k++) {
+                    var sk = skus[k];
+                    var skDesc = String(sk[1] || '').toUpperCase();
 
-                var matchedWords = 0;
-                for (var w = 0; w < expWords.length; w++) {
-                    if (skDesc.indexOf(expWords[w]) >= 0) matchedWords++;
+                    var matchedWords = 0;
+                    for (var w = 0; w < expWords.length; w++) {
+                        if (skDesc.indexOf(expWords[w]) >= 0) matchedWords++;
+                    }
+
+                    if (matchedWords >= 2 && matchedWords === expWords.length) {
+                        estritas.push({ sku: sk, score: 91, tipo: 'desc_palavras_estritas' });
+                    } else if (matchedWords >= 2 && (matchedWords / expWords.length) >= 0.75) {
+                        parciais.push({ sku: sk, score: 88, tipo: 'desc_palavras_parciais' });
+                    }
                 }
 
-                if (matchedWords >= 2 && matchedWords === expWords.length) {
-                    return _formatMatchResult(sk, 91, 'desc_palavras_estritas');
-                } else if (matchedWords >= 2 && matchedWords > bestHits) {
-                    bestHits = matchedWords;
-                    bestSku = sk;
-                }
-            }
-
-            if (bestSku && (bestHits / expWords.length) >= 0.75) {
-                return _formatMatchResult(bestSku, 88, 'desc_palavras_parciais');
+                if (estritas.length > 0) candidatos = candidatos.concat(estritas);
+                else if (parciais.length > 0) candidatos = candidatos.concat(parciais.slice(0, 15));
             }
         }
 
-        // Se não houver correspondência forte e segura, retorna null (NUNCA CHUTA PRODUTO ERRADO!)
-        return null;
+        if (!candidatos.length) return [];
+        return _expandirOpcoesFiliaisEFornecedores(candidatos, filialPref);
+    }
+
+    /**
+     * Mantém compatibilidade retornando a melhor opção (priorizando estoque e filial atual),
+     * mas anexando `.opcoes` com TODAS as opções de filiais/fornecedores para escolha do vendedor.
+     */
+    function smartMatch(itemOrQuery, opts) {
+        var opcoes = smartMatchAll(itemOrQuery, opts);
+        if (!opcoes || !opcoes.length) return null;
+        var melhor = Object.assign({}, opcoes[0]);
+        melhor.opcoes = opcoes;
+        return melhor;
     }
 
     // ── Busca principal (rota multi-camada) ───────────────────
@@ -621,8 +705,8 @@ const DemandaSearch = (() => {
         const q = (query || '').trim();
         if (!q || q.length < 2) return [];
 
-        const { filialId = ((typeof window !== 'undefined' && window.DemandaFilial) ? window.DemandaFilial.atual() : 1), limit = 25, forceRefresh = false } = opts;
-        const cacheKey = `search:${q}:${filialId}`;
+        const { filialId = ((typeof window !== 'undefined' && window.DemandaFilial) ? window.DemandaFilial.atual() : 1), limit = 60, forceRefresh = false } = opts;
+        const cacheKey = `search:${q}:${filialId}:${limit}`;
 
         if (!forceRefresh) {
             const cached = _getCached(cacheKey);
@@ -631,14 +715,17 @@ const DemandaSearch = (() => {
 
         const results = [];
         const seen = new Set();
+        const seenErpIds = new Set();
 
         // CAMADA -1 (ULTRA RÁPIDA / OFFLINE): Base de 10.896 SKUs MaxData integrados (window.COMPACT_SKUS)
+        // Retorna todas as opções de fornecedores/cadastros e TODAS as filiais com estoque positivo!
         try {
             const compactMatches = _searchCompactSkus(q, filialId);
             for (const r of compactMatches) {
-                const key = `erp:${r.erpProdutoId}`;
+                const key = `erp:${r.erpProdutoId}:f${r.filialEstoqueId || 0}`;
                 if (!seen.has(key)) {
                     seen.add(key);
+                    if (r.erpProdutoId) seenErpIds.add(String(r.erpProdutoId));
                     results.push(r);
                 }
             }
@@ -647,13 +734,15 @@ const DemandaSearch = (() => {
         }
 
         // CAMADA 0 (PRIMÁRIA): Produtos sincronizados no Firestore (maxdata_sync.py)
-        // Sempre funciona, independente de acesso ao ERP.
         try {
             const fsProducts = await _searchFirestoreProducts(q, filialId);
             for (const r of fsProducts) {
-                const key = `fs:${r.erpProdutoId || r._firestoreId}`;
+                const idStr = r.erpProdutoId ? String(r.erpProdutoId) : '';
+                if (idStr && seenErpIds.has(idStr)) continue;
+                const key = `fs:${idStr || r._firestoreId}`;
                 if (!seen.has(key)) {
                     seen.add(key);
+                    if (idStr) seenErpIds.add(idStr);
                     results.push({ ...r, _fonte: 'firestore_sync', _rank: r._rank || 90 });
                 }
             }
@@ -663,9 +752,12 @@ const DemandaSearch = (() => {
         try {
             const techResults = await _searchTechbase(q, filialId);
             for (const r of techResults) {
-                const key = r.erpProdutoId ? `erp:${r.erpProdutoId}` : `tb:${r.parteMestreId}`;
+                const idStr = r.erpProdutoId ? String(r.erpProdutoId) : '';
+                if (idStr && seenErpIds.has(idStr)) continue;
+                const key = idStr ? `erp:${idStr}:f0` : `tb:${r.parteMestreId}`;
                 if (!seen.has(key)) {
                     seen.add(key);
+                    if (idStr) seenErpIds.add(idStr);
                     results.push({ ...r, _fonte: 'base_tecnica', _rank: r._rank || 80 });
                 }
             }
@@ -676,9 +768,13 @@ const DemandaSearch = (() => {
             try {
                 const erpRef = await _searchErpByRef(q, filialId);
                 for (const r of erpRef) {
-                    if (!seen.has(`erp:${r.erpProdutoId}`)) {
-                        seen.add(`erp:${r.erpProdutoId}`);
-                        results.push({ ...r, _fonte: 'erp_ref_exata', _rank: 100 });
+                    const expandidos = _expandirErpLive(r, filialId);
+                    for (const opt of expandidos) {
+                        const key = `erp:${opt.erpProdutoId}:f${opt.filialEstoqueId || 0}`;
+                        if (!seen.has(key) && !seenErpIds.has(String(opt.erpProdutoId))) {
+                            seen.add(key);
+                            results.push({ ...opt, _fonte: 'erp_ref_exata', _rank: 100 });
+                        }
                     }
                 }
             } catch (_) { /* ERP inacessível — ignora */ }
@@ -689,17 +785,67 @@ const DemandaSearch = (() => {
             try {
                 const erpText = await _searchErpByText(q, filialId, limit);
                 for (const r of erpText) {
-                    if (!seen.has(`erp:${r.erpProdutoId}`)) {
-                        seen.add(`erp:${r.erpProdutoId}`);
-                        results.push({ ...r, _fonte: 'erp_texto', _rank: 60 });
+                    const expandidos = _expandirErpLive(r, filialId);
+                    for (const opt of expandidos) {
+                        const key = `erp:${opt.erpProdutoId}:f${opt.filialEstoqueId || 0}`;
+                        if (!seen.has(key) && !seenErpIds.has(String(opt.erpProdutoId))) {
+                            seen.add(key);
+                            results.push({ ...opt, _fonte: 'erp_texto', _rank: 60 });
+                        }
                     }
                 }
             } catch (_) { /* ERP inacessível — ignora */ }
         }
 
-        const sorted = results.sort((a, b) => b._rank - a._rank).slice(0, limit);
+        const sorted = results.sort((a, b) => {
+            const aEst = Number(a.estoqueFilial != null ? a.estoqueFilial : (a.estoque || 0)) > 0 ? 1 : 0;
+            const bEst = Number(b.estoqueFilial != null ? b.estoqueFilial : (b.estoque || 0)) > 0 ? 1 : 0;
+            if (bEst !== aEst) return bEst - aEst;
+            if ((b._rank || 0) !== (a._rank || 0)) return (b._rank || 0) - (a._rank || 0);
+            const aPref = Number(a.filialEstoqueId || 0) === Number(filialId) ? 1 : 0;
+            const bPref = Number(b.filialEstoqueId || 0) === Number(filialId) ? 1 : 0;
+            if (bPref !== aPref) return bPref - aPref;
+            return Number(b.estoqueFilial || 0) - Number(a.estoqueFilial || 0);
+        }).slice(0, limit);
         _setCache(cacheKey, sorted);
         return sorted;
+    }
+
+    function _expandirErpLive(mapped, filialId) {
+        const comEst = [];
+        if (Number(mapped.estoqueFilial || 0) > 0) {
+            const nomeAt = (window.DemandaFilial ? DemandaFilial.nome(filialId) : `Filial ${filialId}`);
+            comEst.push({
+                ...mapped,
+                filialEstoqueId: filialId,
+                filialEstoqueNome: nomeAt,
+                filialCurta: nomeAt.replace(/^\d+\s*\.\s*CTR\s+/i, '').trim()
+            });
+        }
+        (mapped.estoqueOutrasFiliais || []).forEach(f => {
+            if (Number(f.estoque || 0) > 0) {
+                comEst.push({
+                    ...mapped,
+                    filialEstoqueId: f.empId,
+                    filialEstoqueNome: f.nome,
+                    filialCurta: String(f.nome || '').replace(/^\d+\s*\.\s*CTR\s+/i, '').trim(),
+                    estoqueFilial: Number(f.estoque || 0),
+                    estoque: Number(f.estoque || 0),
+                    saldoEstoque: Number(f.estoque || 0),
+                    preco: Number(f.preco || mapped.preco || 0),
+                    precoUnitario: Number(f.preco || mapped.preco || 0),
+                    _temEstoque: true
+                });
+            }
+        });
+        if (comEst.length > 0) return comEst;
+        const nomePadrao = (window.DemandaFilial ? DemandaFilial.nome(filialId) : `Filial ${filialId}`);
+        return [{
+            ...mapped,
+            filialEstoqueId: filialId,
+            filialEstoqueNome: nomePadrao,
+            filialCurta: nomePadrao.replace(/^\d+\s*\.\s*CTR\s+/i, '').trim()
+        }];
     }
 
     // ── Busca no Firestore (techbase/products — coleção sincronizada) ─────
@@ -1167,6 +1313,7 @@ const DemandaSearch = (() => {
     return {
         search,
         smartMatch,
+        smartMatchAll,
         addConcorrenteMapping,
         getConcorrenteMappings: _getConcorrenteMappings,
         getProductDetails,

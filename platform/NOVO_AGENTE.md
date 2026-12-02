@@ -1,3 +1,11 @@
+### Versão 3.5.12 (Build 238) - 02/12/2026
+- **Multi-Filial e Múltiplos Fornecedores em Todas as Consultas e Cotações**:
+  - O sistema agora retorna **todas as opções disponíveis com estoque em todas as filiais** (`1.CTR MATRIZ`, `2.CTR PALMAS VAREJO`, `4.CTR PORTO`, `5.CTR REDENÇÃO`) e **todos os cadastros distintos de marcas/fornecedores** para o mesmo produto ou referência cruzada, permitindo que o vendedor escolha livremente a melhor combinação.
+  - **Identificação Clara de Filial e Fornecedor (`DemandaFilial.estoquesTodas` / `filiaisComEstoque`)**: Cada opção exibida traz badge identificando exatamente de qual filial pertence o estoque (`MATRIZ`, `PALMAS`, `PORTO`, `REDENÇÃO`), o fabricante/fornecedor (`🏷️`), o saldo exato daquela filial e o preço correspondente.
+  - **Novo Motor `DemandaSearch.smartMatchAll`**: Reúne todas as combinações válidas de SKU ERP × filial com estoque across match de concorrente, código exato, referência cruzada, rolamento normativo, código na descrição, dimensão de fixador e descrição, expandindo cada SKU para todas as filiais que possuem saldo (mantendo 1 entrada sem estoque quando zerado em todas as filiais).
+  - **Busca Unificada Multi-Filial (`_searchCompactSkus` e `search`)**: Lista todas as combinações de cadastro/fornecedor e filial com estoque tanto na Busca Manual da Nova Cotação, quanto no Modal Comparativo ERP, Pesquisa de Peças e na Conferência de Importação (com pílulas clicáveis para o vendedor alternar entre filiais e fornecedores na própria linha).
+  - **Preservação da Escolha do Vendedor**: `filialEstoqueId`, `filialEstoqueNome` e `fornecedor`/`fabricante` ficam gravados no item da cotação e visíveis na tabela de itens.
+
 ### Versão 3.5.11 (Build 237) - 02/12/2026
 - **Identificação Precisa de Todos os Produtos Reais em Planilhas Excel/CSV**:
   - Corrigido problema em que planilhas com blocos extensos de cabeçalho/solicitação (ex.: `SOLICITAÇÃO DE COTAÇÃO`, `Unidade produtiva`, `CNPJ`, `Frota`, `SC`, `OS`, `Serviço:`) faziam o Mapeador parar nas 10 primeiras linhas e cortar os produtos reais abaixo da linha de corte (`cfg.fim`).
