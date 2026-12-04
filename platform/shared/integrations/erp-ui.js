@@ -433,6 +433,10 @@ const ErpUI = {
     },
 
     async _saveConfig() {
+        if (this._moduleContext === 'wms' && window.WmsFilial && !window.WmsFilial.isGerente()) {
+            alert('🔒 Somente Supervisor ou Administrador pode alterar a integração/filial.');
+            return;
+        }
         const $ = id => document.getElementById(id);
         const btn = $('btnSaveErpConfig');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ Salvando...'; }

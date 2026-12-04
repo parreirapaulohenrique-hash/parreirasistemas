@@ -472,6 +472,7 @@ function switchView(viewId) {
             { id: 'inbound',       loader: () => window.loadInboundView && window.loadInboundView() },
             { id: 'divergencias',  loader: () => window.DivergenciasManager && window.DivergenciasManager.load(document.getElementById('view-divergencias')) },
             { id: 'cad-etiquetas', loader: (v) => window.loadEtiquetasView && window.loadEtiquetasView(v) },
+            { id: 'cfg-integracao', loader: () => window.WmsFilial && window.WmsFilial.renderPainel() },
 
             // Specific overrides for shared loaders
             { id: 'est-consulta', loader: (v) => window.loadEstoqueView && window.loadEstoqueView(v) },

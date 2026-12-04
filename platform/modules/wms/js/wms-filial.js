@@ -178,6 +178,17 @@ window.WmsFilial = (function () {
                 updatedAt, updatedBy: filialAtiva.definidoPor
             }, { merge: true });
         }
+        // Mantém erp_config/settings sincronizado com a filial ativa definida pela gerência
+        const db = _db(); const t = _tenantId();
+        if (db && t) {
+            db.doc(`tenants/${t}/erp_config/settings`).set({
+                empId, terminal, updatedAt, updatedBy: filialAtiva.definidoPor
+            }, { merge: true }).catch(e => console.warn('[WmsFilial] sync erp_config:', e.message));
+        }
+        const empInp  = document.getElementById('erpEmpId');
+        const termInp = document.getElementById('erpTerminal');
+        if (empInp)  empInp.value  = empId;
+        if (termInp) termInp.value = terminal;
         _aplicarLocal(filialAtiva, { baseUrl, updatedAt });
         return filialAtiva;
     }
@@ -280,9 +291,9 @@ window.WmsFilial = (function () {
                     ${atual && atual.definidoPor ? `<span style="color:var(--text-secondary);font-size:.78rem;"> — definida por ${_esc(atual.definidoPor)} em ${new Date(atual.definidoEm).toLocaleString('pt-BR')}</span>` : ''}
                 </div>
                 ${filiais.length === 0 ? `
-                <div style="padding:.85rem;border-radius:8px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);font-size:.82rem;">
-                    Nenhuma filial com vínculo ERP. Cadastre em <strong>Cadastros → Gerais → Filial</strong> os campos
-                    <strong>ID Empresa ERP (empId)</strong> e <strong>Terminal MaxData</strong>.
+                <div style="padding:.85rem;border-radius:8px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);font-size:.82rem;display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;">
+                    <span>Nenhuma filial com vínculo ERP. Cadastre em <strong>Cadastros → Gerais → Filial</strong> os campos <strong>ID Empresa ERP (empId)</strong> e <strong>Terminal MaxData</strong>.</span>
+                    ${ger && typeof window.switchView === 'function' ? `<button class="btn btn-primary" style="white-space:nowrap;" onclick="switchView('cad-filial')"><span class="material-icons-round" style="font-size:1rem;">store</span> Cadastrar Filiais</button>` : ''}
                 </div>` : `
                 <div style="overflow-x:auto;margin-bottom:1rem;">
                     <table class="data-table" style="width:100%;font-size:.8rem;">
@@ -301,6 +312,7 @@ window.WmsFilial = (function () {
                     <button class="btn btn-primary" onclick="WmsFilial.uiAplicar()">
                         <span class="material-icons-round" style="font-size:1rem;">check_circle</span> Definir como Filial Ativa
                     </button>
+                    ${typeof window.switchView === 'function' ? `<button class="btn btn-secondary" onclick="switchView('cad-filial')" title="Editar cadastro de filiais"><span class="material-icons-round" style="font-size:1rem;">edit</span> Filiais</button>` : ''}
                 </div>
                 <div style="font-size:.75rem;color:var(--text-secondary);margin-top:.6rem;">
                     A troca vale para todos os computadores e coletores do WMS. Operadores não conseguem alterar.
@@ -339,9 +351,26 @@ window.WmsFilial = (function () {
             }
             await aplicar(f.id);
             alert(`✅ Filial ativa: ${rotulo(getAtiva())}`);
+            renderPainel();
             if (typeof window.renderCfgIntegracao === 'function') window.renderCfgIntegracao(document.getElementById('view-dynamic'));
         } catch (e) {
             alert('❌ ' + e.message);
+        }
+    }
+
+    /** Renderiza o painel de Filial Ativa dentro da tela real de Integrações (#view-cfg-integracao) e trava o formulário ERP para não gerentes. */
+    function renderPainel() {
+        const host = document.getElementById('wms-filial-container');
+        if (host) host.innerHTML = painelHtml();
+        if (!isGerente()) {
+            const erpBox = document.getElementById('erp-config-container');
+            if (erpBox) {
+                erpBox.querySelectorAll('#erpProvider, #erpApiUrl, #erpEmpId, #erpTerminal, #erpAutoSync, #erpSyncInterval').forEach(el => {
+                    el.disabled = true;
+                });
+                const btnSave = document.getElementById('btnSaveErpConfig');
+                if (btnSave) btnSave.style.display = 'none';
+            }
         }
     }
 
@@ -349,11 +378,12 @@ window.WmsFilial = (function () {
     let _tentativas = 0;
     async function init() {
         renderBadge();
+        renderPainel();
         if (!_db() || !_tenantId()) {
             if (++_tentativas <= 10) setTimeout(init, 2000);
             return;
         }
-        if (await hidratarFiliais()) renderBadge();
+        if (await hidratarFiliais()) { renderBadge(); renderPainel(); }
         ouvir();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 1500));
@@ -362,6 +392,6 @@ window.WmsFilial = (function () {
     return {
         isGerente, getFiliais, getFiliaisErp, getAtiva, rotulo,
         aplicar, testar, pushFiliais, hidratarFiliais, ouvir,
-        renderBadge, painelHtml, uiTestarTodas, uiAplicar, init
+        renderBadge, renderPainel, painelHtml, uiTestarTodas, uiAplicar, init
     };
 })();
