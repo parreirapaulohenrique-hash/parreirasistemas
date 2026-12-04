@@ -1,6 +1,6 @@
 {
-  "version": "2.4.1",
-  "date": "2026-11-27",
-  "build": "20261127-1055",
-  "last_change": "Fix: Transferência de Endereço movimenta o estoque de verdade (endereço→endereço e SEM ENDEREÇO→endereço) e grava no Firestore, que é a fonte oficial dos endereços; Consulta de Estoque orienta a carga inicial quando o estoque está vazio"
+  "version": "2.5.0",
+  "date": "2026-12-04",
+  "build": "20261204-1710",
+  "last_change": "Multi-filial MaxData: Cadastro de Filial com empId/Terminal/Conferente do ERP (espelhado no Firestore); Filial Ativa como parâmetro gerencial (Supervisor/Admin) em Configurações → Integração, com teste de conexão por filial e propagação em tempo real para todos os computadores e coletores; badge somente leitura da filial no cabeçalho do WMS e do Coletor"
 }

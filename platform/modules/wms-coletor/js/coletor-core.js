@@ -89,7 +89,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         ]);
 
         let intConfig = null;
-        if (erpDoc && erpDoc.exists && erpDoc.data()?.enabled) {
+        if (wmsIntDoc && wmsIntDoc.exists && wmsIntDoc.data()?.filialAtiva?.empId) {
+            // v3.21.139: filial ativa definida pela gerência (WMS → Configurações → Integração) tem prioridade
+            const wd = wmsIntDoc.data();
+            const fa = wd.filialAtiva;
+            intConfig = {
+                connectorId: 'maxdata',
+                connectorConfig: {
+                    baseUrl: wd.baseUrl || 'http://rds.skytins.com.br:8720/v2',
+                    empId: Number(fa.empId),
+                    terminal: fa.terminal || wd.terminal || '364F64E6539974C1D75C8A46C14B2D3D',
+                    conferidorId: Number(fa.conferidorId || 0)
+                },
+                filialAtiva: fa,
+                updatedAt: wd.updatedAt || new Date().toISOString()
+            };
+        } else if (erpDoc && erpDoc.exists && erpDoc.data()?.enabled) {
             const ed = erpDoc.data();
             intConfig = {
                 connectorId: ed.provider || 'maxdata',
@@ -127,6 +142,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (intConfig) {
             localStorage.setItem('wms_integration_config' + _ts, JSON.stringify(intConfig));
             console.log('📦 [COLETOR] Configuração ERP inicializada com sucesso:', intConfig.connectorId);
+            if (window.WmsFilial) window.WmsFilial.renderBadge();
         }
     } catch (e) {
         console.warn('⚠️ [COLETOR] Falha ao sincronizar config ERP:', e.message);
@@ -143,7 +159,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         ]);
 
         let intConfig = null;
-        if (erpDoc && erpDoc.exists && erpDoc.data()?.enabled) {
+        if (wmsIntDoc && wmsIntDoc.exists && wmsIntDoc.data()?.filialAtiva?.empId) {
+            // v3.21.139: filial ativa definida pela gerência (WMS → Configurações → Integração) tem prioridade
+            const wd = wmsIntDoc.data();
+            const fa = wd.filialAtiva;
+            intConfig = {
+                connectorId: 'maxdata',
+                connectorConfig: {
+                    baseUrl: wd.baseUrl || 'http://rds.skytins.com.br:8720/v2',
+                    empId: Number(fa.empId),
+                    terminal: fa.terminal || wd.terminal || '364F64E6539974C1D75C8A46C14B2D3D',
+                    conferidorId: Number(fa.conferidorId || 0)
+                },
+                filialAtiva: fa,
+                updatedAt: wd.updatedAt || new Date().toISOString()
+            };
+        } else if (erpDoc && erpDoc.exists && erpDoc.data()?.enabled) {
             const ed = erpDoc.data();
             intConfig = {
                 connectorId: ed.provider || 'maxdata',
@@ -181,6 +212,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (intConfig) {
             localStorage.setItem('wms_integration_config' + _ts, JSON.stringify(intConfig));
             console.log('📦 [COLETOR] Configuração ERP inicializada com sucesso:', intConfig.connectorId);
+            if (window.WmsFilial) window.WmsFilial.renderBadge();
         }
     } catch (e) {
         console.warn('⚠️ [COLETOR] Falha ao sincronizar config ERP:', e.message);

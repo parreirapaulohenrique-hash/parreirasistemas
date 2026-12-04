@@ -1,5 +1,5 @@
 {
-  "version": "3.23.2",
-  "build": 153,
-  "last_change": "2026-10-10: Compatibilidade universal Android/Mobile/Coletores - Botão de câmera em destaque, leitura QR Code DANFE, colar chave 44 dígitos, suporte a scanners Bluetooth e inputmode numérico"
+  "version": "3.23.3",
+  "build": 154,
+  "last_change": "2026-12-04: Filial ativa definida pela gerência no WMS (empId/terminal MaxData) aplicada automaticamente no Coletor, com badge somente leitura no topo — operador não altera a filial"
 }

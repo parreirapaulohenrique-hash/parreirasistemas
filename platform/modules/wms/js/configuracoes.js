@@ -627,6 +627,15 @@ function renderCfgIntegracao(container) {
         </div>
     `;
 
+    // ─── v3.21.139: Filial ativa (parâmetro gerencial) + bloqueio para não gerentes ───
+    if (window.WmsFilial) {
+        container.insertAdjacentHTML('afterbegin', window.WmsFilial.painelHtml());
+        if (!window.WmsFilial.isGerente()) {
+            container.querySelectorAll('.cfg-field, #cfgConnectorId').forEach(el => { el.disabled = true; });
+            container.querySelectorAll('button[onclick="salvarCfgIntegracao()"]').forEach(el => { el.style.display = 'none'; });
+        }
+    }
+
     // ─── Painel: Sync em Tempo Real (só para conector Maxdata) ───────────────
     if (status.connectorId === 'maxdata') {
         const ic       = JSON.parse(localStorage.getItem('wms_integration_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
@@ -908,6 +917,11 @@ function renderCfgIntegracao(container) {
 }
 
 window.salvarCfgIntegracao = function () {
+    // v3.21.139: integração/filial é parâmetro gerencial
+    if (window.WmsFilial && !window.WmsFilial.isGerente()) {
+        alert('🔒 Somente Supervisor ou Administrador pode alterar a configuração de integração.');
+        return;
+    }
     const connectorId = document.getElementById('cfgConnectorId').value;
     const inputs = document.querySelectorAll('.cfg-field');
     const config = {};
@@ -918,7 +932,31 @@ window.salvarCfgIntegracao = function () {
 
     // Special config handling could go here (e.g., checkboxes)
 
+    // v3.21.139: preserva polling e filial ativa (a filial só continua vinculada se empId/terminal não mudaram)
+    const _icK = 'wms_integration_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    let _prevIc = {};
+    try { _prevIc = JSON.parse(localStorage.getItem(_icK) || '{}'); } catch (_) {}
     window.WmsIntegration.setConnector(connectorId, config);
+    try {
+        const ic = JSON.parse(localStorage.getItem(_icK) || '{}');
+        ['pollingAtivo', 'pollingLastSync', 'pollingNfCount'].forEach(k => { if (_prevIc[k] !== undefined) ic[k] = _prevIc[k]; });
+        const fa = _prevIc.filialAtiva;
+        if (fa && Number(fa.empId) === Number(config.empId) && String(fa.terminal || '') === String(config.terminal || '')) {
+            ic.filialAtiva = { ...fa, conferidorId: Number(config.conferidorId || 0) };
+        }
+        localStorage.setItem(_icK, JSON.stringify(ic));
+        if (connectorId === 'maxdata' && typeof firebase !== 'undefined' && window.ParreiraAuth) {
+            const tid = String((ParreiraAuth.getSessao() || {}).tenantId || '').replace('_hml', '');
+            if (tid) {
+                firebase.firestore().collection('tenants').doc(tid).collection('wms_config').doc('integration').set({
+                    connectorId, baseUrl: config.baseUrl || '', empId: Number(config.empId || 0), terminal: config.terminal || '',
+                    conferidorId: Number(config.conferidorId || 0), filialAtiva: ic.filialAtiva || null,
+                    updatedAt: ic.updatedAt || new Date().toISOString()
+                }, { merge: true }).catch(e => console.warn('[WMS] integração → Firestore:', e.message));
+            }
+        }
+        if (window.WmsFilial) window.WmsFilial.renderBadge();
+    } catch (e) { console.warn('[WMS] salvarCfgIntegracao pós-processamento:', e.message); }
     alert('✅ Configuração de integração salva!');
     renderCfgIntegracao(document.getElementById('view-dynamic'));
 };

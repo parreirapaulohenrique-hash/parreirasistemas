@@ -15,6 +15,10 @@ function getCadastroData() {
 }
 function saveCadastroData(data) {
     localStorage.setItem(WMS_CAD_STORAGE, JSON.stringify(data));
+    // v3.21.139: espelha o cadastro de filiais no Firestore (todos os computadores e coletores)
+    if (data && Array.isArray(data.filiais) && window.WmsFilial && typeof window.WmsFilial.pushFiliais === 'function') {
+        window.WmsFilial.pushFiliais(data.filiais);
+    }
 }
 
 // --- Config for each cadastro ---
@@ -60,9 +64,12 @@ const CAD_CONFIG = {
             { name: 'endereco', label: 'Endereço', type: 'text' },
             { name: 'cidade', label: 'Cidade/UF', type: 'text' },
             { name: 'responsavel', label: 'Responsável', type: 'text' },
+            { name: 'empIdErp', label: 'ID Empresa ERP (empId MaxData)', type: 'number' },
+            { name: 'terminalErp', label: 'Terminal MaxData', type: 'text' },
+            { name: 'conferidorIdErp', label: 'ID Conferente MaxData (opcional)', type: 'number' },
             { name: 'ativo', label: 'Ativo', type: 'checkbox', default: true }
         ],
-        columns: ['codigo', 'nome', 'cidade', 'ativo']
+        columns: ['codigo', 'nome', 'cidade', 'empIdErp', 'ativo']
     },
     'cad-cliente': {
         key: 'clientes', label: 'Clientes', icon: 'people',

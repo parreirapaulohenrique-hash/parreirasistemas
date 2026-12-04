@@ -113,7 +113,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!existingInt.connectorId || new Date(intData.updatedAt) > new Date(existingInt.updatedAt || 0)) {
                     localStorage.setItem('wms_integration_config' + _ts, JSON.stringify({
                         connectorId:     intData.connectorId || 'maxdata',
-                        connectorConfig: { baseUrl: intData.baseUrl, empId: intData.empId, terminal: intData.terminal },
+                        connectorConfig: { baseUrl: intData.baseUrl, empId: intData.empId, terminal: intData.terminal, conferidorId: intData.conferidorId || 0 },
+                        filialAtiva:     intData.filialAtiva || null,   // v3.21.139: filial definida pela gerência
+                        pollingAtivo:    existingInt.pollingAtivo,
                         updatedAt:       intData.updatedAt
                     }));
                     // Re-inicializa a integração com as credenciais corretas do tenant
