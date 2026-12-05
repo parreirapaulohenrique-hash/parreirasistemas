@@ -24,6 +24,7 @@ window.WmsSync = (function () {
         'wms_ajustes':        'ajustes',
         'wms_kardex':         'kardex',
         'wms_ondas':          'ondas',
+        'wms_pedidos':        'pedidos',
         'wms_picking':        'picking',
         'wms_volumes':        'volumes',
         'wms_cargas':         'cargas',

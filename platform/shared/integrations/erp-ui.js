@@ -593,7 +593,16 @@ const ErpUI = {
                     })
                     : await erp.syncProducts();
             }
-            if (type === 'orders') result = await erp.syncOrders();
+            if (type === 'orders') {
+                if (this._moduleContext === 'wms' && typeof window.sincronizarPedidosERP === 'function') {
+                    result = await window.sincronizarPedidosERP({
+                        silent: true,
+                        onLog: (t, m) => this._addLog(t, m)
+                    });
+                } else {
+                    result = await erp.syncOrders();
+                }
+            }
 
             const summary = result
                 ? `${result.added || 0} novos, ${result.updated || 0} atualizados, ${result.errors || 0} erros`

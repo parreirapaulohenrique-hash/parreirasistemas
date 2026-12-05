@@ -1,6 +1,6 @@
 {
-  "version": "2.6.0",
+  "version": "2.7.0",
   "date": "2026-12-05",
-  "build": "20261205-0828",
-  "last_change": "Cloud Sync em chunks para Clientes (~3.700+), Catálogo ERP (~19.000 produtos) e saldo SEM ENDEREÇO via WmsErpCatalog + Firestore — todos os PCs e Coletores carregam automaticamente sem precisar resincronizar em cada máquina; Coletor Inventário corrigido para ler wms_cadastros e WmsErpCatalog"
+  "build": "20261205-1036",
+  "last_change": "Prioridade 2 WMS: Saída e Formação de Ondas integradas ao MaxData (GET /v2/sale + /items + /fiscal/venda) substituindo pedidos simulados; resolução automática de endereço de picking por estoque disponível, trava correta de saldo insuficiente em liberarOnda, sync de wms_pedidos no Firestore e ligação do botão Sincronizar Pedidos"
 }

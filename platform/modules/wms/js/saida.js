@@ -19,41 +19,165 @@ window.loadSaidaView = function (viewId) {
 };
 
 // ========================
-// MOCK DATA
+// PEDIDOS / ONDAS / PICKING (REAIS + SYNC MAXDATA)
 // ========================
-function getPedidosMock() {
-    let pedidos = JSON.parse(localStorage.getItem('wms_pedidos' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || 'null');
-    if (!pedidos) {
-        pedidos = [
-            {
-                id: 'PED-001', cliente: 'Auto Peças Central', prioridade: 'URGENTE', itens: [
-                    { sku: 'SKU-0001', desc: 'Parafuso Phillips M6x30', qtd: 100, endereco: '01-01-0101' },
-                    { sku: 'SKU-0002', desc: 'Porca Sextavada M6', qtd: 50, endereco: '01-01-0102' },
-                ], status: 'PENDENTE', created: new Date().toISOString()
-            },
-            {
-                id: 'PED-002', cliente: 'Constrular Material', prioridade: 'NORMAL', itens: [
-                    { sku: 'SKU-0010', desc: 'Cimento Cola AC-III 20kg', qtd: 10, endereco: '03-01-0101' },
-                    { sku: 'SKU-0011', desc: 'Tinta Acrílica Branca 18L', qtd: 5, endereco: '03-01-0201' },
-                    { sku: 'SKU-0008', desc: 'Lixa d\'água 220 Norton', qtd: 50, endereco: '02-02-0101' },
-                ], status: 'PENDENTE', created: new Date().toISOString()
-            },
-            {
-                id: 'PED-003', cliente: 'Ferr. Industrial ME', prioridade: 'NORMAL', itens: [
-                    { sku: 'SKU-0006', desc: 'Chave Allen 5mm Tramontina', qtd: 20, endereco: '02-01-0101' },
-                    { sku: 'SKU-0009', desc: 'Disco de Corte 7" DeWalt', qtd: 15, endereco: '02-02-0301' },
-                ], status: 'PENDENTE', created: new Date().toISOString()
-            },
-            {
-                id: 'PED-004', cliente: 'Mega Fixações Ltda', prioridade: 'BAIXA', itens: [
-                    { sku: 'SKU-0003', desc: 'Arruela Lisa 1/4"', qtd: 300, endereco: '01-02-0201' },
-                ], status: 'PENDENTE', created: new Date().toISOString()
-            },
-        ];
-        localStorage.setItem('wms_pedidos' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(pedidos));
-    }
-    return pedidos;
+function _wmsSuffix() {
+    return window.getTenantSuffix ? window.getTenantSuffix() : '';
 }
+
+function getPedidosMock() {
+    const key = 'wms_pedidos' + _wmsSuffix();
+    let pedidos = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!Array.isArray(pedidos)) return [];
+    // Remove dados simulados antigos (PED-001..004 de seed) caso ainda existam no navegador
+    const legacySeeds = new Set(['Auto Peças Central', 'Constrular Material', 'Ferr. Industrial ME', 'Mega Fixações Ltda']);
+    const cleaned = pedidos.filter(p => !(String(p.id || '').startsWith('PED-00') && legacySeeds.has(p.cliente) && !p._source));
+    if (cleaned.length !== pedidos.length) {
+        localStorage.setItem(key, JSON.stringify(cleaned));
+    }
+    return cleaned;
+}
+
+function _resolverEnderecoPicking(sku, qtd) {
+    try {
+        const raw = JSON.parse(localStorage.getItem('wms_mock_data' + _wmsSuffix()) || '{}');
+        const addrs = Array.isArray(raw) ? raw : (raw.addresses || []);
+        const candidates = addrs
+            .filter(a => String(a.sku || '') === String(sku) && a.status === 'OCUPADO' && (Number(a.qty || 0) - Number(a.reserved || 0)) > 0)
+            .sort((a, b) => {
+                const aPick = a.tipo === 'Picking' || a.isPicking ? 0 : 1;
+                const bPick = b.tipo === 'Picking' || b.isPicking ? 0 : 1;
+                if (aPick !== bPick) return aPick - bPick;
+                return String(a.id || a.codigo || '').localeCompare(String(b.id || b.codigo || ''));
+            });
+        if (candidates.length > 0) {
+            return candidates[0].codigo || candidates[0].endereco || candidates[0].id || 'A DEFINIR';
+        }
+    } catch (_) {}
+    return 'A DEFINIR';
+}
+
+window.sincronizarPedidosERP = async function (opts = {}) {
+    const log = opts.onLog || ((t, m) => console.log('[Saida/ERP]', m));
+    const btn = !opts.silent ? document.getElementById('btn-sync-pedidos-erp') : null;
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="material-icons-round" style="font-size:1rem;animation:spin 1s linear infinite;">sync</span> Sincronizando...';
+    }
+
+    try {
+        if (!window.WmsMaxdataAuth) throw new Error('Integração MaxData não carregada.');
+        log('info', '🧧 Buscando pedidos/vendas recentes no MaxData...');
+
+        const INCEPTION_DATE = '2026-08-28';
+        const validDocs = [];
+        for (let page = 1; page <= 4; page++) {
+            const url = window.WmsMaxdataAuth.buildUrl('sale', { page, limit: 50 });
+            const resp = await window.WmsMaxdataAuth.fetch(url, {
+                method: 'GET',
+                signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined
+            });
+            if (!resp.ok) throw new Error(`GET /sale pág ${page}: HTTP ${resp.status}`);
+            const data = await resp.json();
+            const docs = Array.isArray(data) ? data : (data.docs || data.data || []);
+            if (!docs.length) break;
+
+            let stop = false;
+            for (const s of docs) {
+                const saleDate = (s.abertura || s.data || s.fechamento || '').split('T')[0];
+                if (saleDate && saleDate < INCEPTION_DATE) { stop = true; break; }
+                const statusStr = String(s.status || '').toLowerCase();
+                if (statusStr === 'cancelada' || statusStr.startsWith('pedido_compra') || statusStr.includes('compra') || statusStr.includes('entrada')) continue;
+                const cfopNum = Number(s.cfop || 0);
+                if (cfopNum > 0 && cfopNum < 5000) continue;
+                validDocs.push(s);
+            }
+            if (stop || docs.length < 50) break;
+        }
+
+        const pedKey = 'wms_pedidos' + _wmsSuffix();
+        const erpVendasKey = 'erp_vendas' + _wmsSuffix();
+        const pedidos = getPedidosMock();
+        const erpVendas = JSON.parse(localStorage.getItem(erpVendasKey) || '[]');
+        const existingMap = new Map(pedidos.map(p => [String(p.erpId || p.id), p]));
+
+        // Busca itens e NF-e apenas das vendas ainda não importadas (ou mais recentes até 30)
+        const novasVendas = validDocs.filter(s => !existingMap.has(String(s.id))).slice(0, 30);
+        let added = 0, updated = 0;
+
+        for (let i = 0; i < novasVendas.length; i += 5) {
+            const batch = novasVendas.slice(i, i + 5);
+            await Promise.all(batch.map(async (sale) => {
+                try {
+                    const [itemsResp, fiscalResp] = await Promise.all([
+                        window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl(`sale/${sale.id}/items`), { method: 'GET' }).catch(() => null),
+                        window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl(`fiscal/venda/${sale.id}`), { method: 'GET' }).catch(() => null)
+                    ]);
+                    const itemsJson = itemsResp && itemsResp.ok ? await itemsResp.json() : [];
+                    const rawItems = Array.isArray(itemsJson) ? itemsJson : (itemsJson.docs || itemsJson.data || []);
+                    const fiscal = fiscalResp && fiscalResp.ok ? await fiscalResp.json() : null;
+
+                    if (!rawItems.length) return;
+
+                    const itens = rawItems.map(it => {
+                        const sku = String(it.produtoId || it.id || '');
+                        const qtd = Number(it.qtde || 1);
+                        return {
+                            sku,
+                            codigoFab: it.codigoFab || '',
+                            desc: String(it.descricaoProduto || it.descricao || `SKU ${sku}`).trim(),
+                            qtd,
+                            endereco: _resolverEnderecoPicking(sku, qtd)
+                        };
+                    });
+
+                    const numeroNf = fiscal?.nrNum && Number(fiscal.nrNum) > 0 ? String(fiscal.nrNum) : String(sale.numeroNf || sale.nrNf || '');
+                    const chaveNFe = fiscal?.chave || '';
+                    const pedidoObj = {
+                        id: String(sale.id),
+                        erpId: String(sale.id),
+                        cliente: String(sale.clienteNome || 'CLIENTE ERP').toUpperCase().trim(),
+                        prioridade: 'NORMAL',
+                        numeroNf,
+                        chaveNFe,
+                        itens,
+                        status: 'PENDENTE',
+                        created: sale.abertura || sale.data || new Date().toISOString(),
+                        _source: 'maxdata'
+                    };
+                    pedidos.unshift(pedidoObj);
+                    added++;
+
+                    // Espelha em erp_vendas para validação fiscal em liberarExpedicao()
+                    const evIdx = erpVendas.findIndex(e => String(e.id) === String(sale.id));
+                    const evObj = { id: String(sale.id), numero: String(sale.id), numeroNf, chaveNFe, status: sale.status || 'aberta' };
+                    if (evIdx >= 0) erpVendas[evIdx] = { ...erpVendas[evIdx], ...evObj };
+                    else erpVendas.unshift(evObj);
+                } catch (err) {
+                    console.warn(`[Saida/ERP] Venda #${sale.id}:`, err.message);
+                }
+            }));
+        }
+
+        localStorage.setItem(pedKey, JSON.stringify(pedidos));
+        localStorage.setItem(erpVendasKey, JSON.stringify(erpVendas));
+        log('success', `✅ ${added} novo(s) pedido(s) importado(s) do MaxData (${pedidos.filter(p => p.status === 'PENDENTE').length} pendentes).`);
+
+        if (!opts.silent) {
+            const dyn = document.getElementById('view-dynamic');
+            if (dyn && dyn.getAttribute('data-view') === 'sai-ondas') renderOndas(dyn);
+            if (added === 0) alert('Nenhum novo pedido de venda encontrado no MaxData.');
+        }
+        return { added, updated, errors: 0, total: pedidos.length };
+    } catch (err) {
+        log('error', `❌ Erro ao sincronizar pedidos: ${err.message}`);
+        if (!opts.silent) alert('❌ Erro ao sincronizar pedidos do MaxData: ' + err.message);
+        throw err;
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+    }
+};
 
 function getOndasMock() {
     return JSON.parse(localStorage.getItem('wms_ondas' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
@@ -100,10 +224,15 @@ function renderOndas(container) {
                     <span class="material-icons-round" style="font-size:1.1rem; vertical-align:middle;">waves</span>
                     Pedidos Pendentes
                 </h3>
-                ${pendentes.length > 0 ? `
-                <button onclick="formarOnda()" class="btn btn-primary" style="padding:0.4rem 1rem; font-size:0.8rem;">
-                    <span class="material-icons-round" style="font-size:1rem;">playlist_add</span> Formar Onda
-                </button>` : ''}
+                <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                    <button id="btn-sync-pedidos-erp" onclick="sincronizarPedidosERP()" class="btn btn-secondary" style="padding:0.4rem 0.9rem; font-size:0.8rem;">
+                        <span class="material-icons-round" style="font-size:1rem;">sync</span> Sincronizar Pedidos (MaxData)
+                    </button>
+                    ${pendentes.length > 0 ? `
+                    <button onclick="formarOnda()" class="btn btn-primary" style="padding:0.4rem 1rem; font-size:0.8rem;">
+                        <span class="material-icons-round" style="font-size:1rem;">playlist_add</span> Formar Onda
+                    </button>` : ''}
+                </div>
             </div>
             ${pendentes.length > 0 ? `
             <div style="overflow-x:auto;">
@@ -123,7 +252,7 @@ function renderOndas(container) {
         const pc = p.prioridade === 'URGENTE' ? '#ef4444' : p.prioridade === 'NORMAL' ? '#3b82f6' : '#94a3b8';
         return `<tr>
                                 <td><input type="checkbox" class="ped-check" value="${p.id}"></td>
-                                <td style="font-weight:600; font-family:monospace;">${p.id}</td>
+                                <td style="font-weight:600; font-family:monospace;">${p.id}${p.numeroNf ? ` <span style="font-size:0.65rem; color:#10b981; font-weight:600;">NF ${p.numeroNf}</span>` : ''}</td>
                                 <td>${p.cliente}</td>
                                 <td style="text-align:center;">${p.itens.length} (${p.itens.reduce((s, i) => s + i.qtd, 0)} un)</td>
                                 <td><span style="padding:2px 8px; border-radius:12px; font-size:0.65rem; font-weight:600;
@@ -136,8 +265,9 @@ function renderOndas(container) {
                 </table>
             </div>` : `
             <div style="padding:3rem; text-align:center; color:var(--text-secondary);">
-                <span class="material-icons-round" style="font-size:2rem; opacity:0.3; display:block; margin-bottom:0.5rem;">done_all</span>
-                Todos os pedidos já possuem onda formada.
+                <span class="material-icons-round" style="font-size:2rem; opacity:0.3; display:block; margin-bottom:0.5rem;">inbox</span>
+                Nenhum pedido pendente no momento.<br>
+                <span style="font-size:0.8rem;">Clique em <strong>Sincronizar Pedidos (MaxData)</strong> acima para importar as vendas do ERP.</span>
             </div>`}
         </div>
 
@@ -217,29 +347,37 @@ window.liberarOnda = async function (ondaId) {
     const onda = ondas.find(o => o.id === ondaId);
     if (!onda) return;
 
-    onda.status = 'SEPARANDO';
-
     // Generate picking tasks
     const pedidos = getPedidosMock();
     let picking = getPickingTasksMock();
     let seq = picking.length + 1;
     const novasTarefas = [];
 
+    // Valida estoque de todos os pedidos da onda antes de liberar
+    for (const pid of onda.pedidos) {
+        const ped = pedidos.find(p => p.id === pid);
+        if (!ped) continue;
+        if (window.StockManager) {
+            const faltantes = ped.itens.filter(item => window.StockManager.getAvailable(item.sku) < item.qtd);
+            if (faltantes.length > 0) {
+                const lista = faltantes.slice(0, 5).map(f => `• ${f.sku} (${f.desc}): precisa ${f.qtd}, disponível ${window.StockManager.getAvailable(f.sku)}`).join('\n');
+                alert(`⚠️ Pedido ${pid} possui itens sem estoque endereçado suficiente!\n\n${lista}\n\nTransfira o saldo SEM ENDEREÇO para os endereços antes de liberar a onda.`);
+                return;
+            }
+        }
+    }
+
+    onda.status = 'SEPARANDO';
+
     onda.pedidos.forEach(pid => {
         const ped = pedidos.find(p => p.id === pid);
         if (ped) {
-
-            // Validate Stock for Order
-            if (window.StockManager) {
-                const missing = ped.itens.some(item => window.StockManager.getAvailable(item.sku) < item.qtd);
-                if (missing) {
-                    alert(`⚠️ Pedido ${pid} possui itens sem estoque disponível! A onda não será liberada parciais nesta versão.`);
-                    return;
-                }
-            }
-
             ped.status = 'SEPARANDO';
             ped.itens.forEach(item => {
+                // Resolve endereço dinamicamente se veio do ERP sem endereço definido
+                if (!item.endereco || item.endereco === 'A DEFINIR') {
+                    item.endereco = _resolverEnderecoPicking(item.sku, item.qtd);
+                }
 
                 // Reserve Stock
                 if (window.StockManager) {

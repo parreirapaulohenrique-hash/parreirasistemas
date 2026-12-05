@@ -269,7 +269,7 @@
 
         async sync(entity, config) {
             try {
-                const map = { 'purchase-orders': 'entry', 'products': 'product' };
+                const map = { 'purchase-orders': 'entry', 'products': 'product', 'sales-orders': 'sale' };
                 const ep  = map[entity];
                 if (!ep) return { status: 'skip', message: `"${entity}" não suportado no pull Maxdata.` };
                 const resp = await window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl(ep), {
