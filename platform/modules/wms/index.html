@@ -635,17 +635,17 @@
             if (tEl) tEl.textContent = (s.tenantNome || '') + ' · ' + ({ operator: 'Operador', supervisor: 'Supervisor', admin: 'Admin', master: 'Master' }[s.role] || s.role);
         })();
 
-        // Load Version
-        fetch('version.json')
+        // Load Version (sem cache para sempre exibir a versão real publicada)
+        fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
             .then(r => r.json())
             .then(v => {
                 const el = document.getElementById('systemVersion');
                 if (el) {
-                    el.innerHTML = `v${v.version} â€¢ ${v.date.split('-').reverse().join('/')}`;
+                    el.innerHTML = `v${v.version} &bull; ${v.date.split('-').reverse().join('/')}`;
                     el.title = `Build: ${v.build}\n${v.last_change}`;
                 }
             })
-            .catch(e => console.error('Erro ao carregar versÀo:', e));
+            .catch(e => console.error('Erro ao carregar versão:', e));
     </script>
 </body>
 
