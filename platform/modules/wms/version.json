@@ -1,6 +1,6 @@
 {
-  "version": "2.7.0",
+  "version": "2.8.0",
   "date": "2026-12-05",
-  "build": "20261205-1036",
-  "last_change": "Prioridade 2 WMS: Saída e Formação de Ondas integradas ao MaxData (GET /v2/sale + /items + /fiscal/venda) substituindo pedidos simulados; resolução automática de endereço de picking por estoque disponível, trava correta de saldo insuficiente em liberarOnda, sync de wms_pedidos no Firestore e ligação do botão Sincronizar Pedidos"
+  "build": "20261205-1041",
+  "last_change": "Prioridade 3 WMS: removidos todos os dados simulados de Entrada (Agendamento, Conferência, Putaway), Inventário, Ajuste de Estoque, Contagem Rotativa, Kardex e Log de Operações; Ajuste de Estoque integrado com aprovação gerencial e fluxo completo MaxData (POST /adjustmentstock → /items → /conclude)"
 }

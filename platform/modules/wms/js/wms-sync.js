@@ -18,6 +18,7 @@ window.WmsSync = (function () {
         'wms_docas':          'docas',
         'wms_agendamentos':   'agendamentos',
         'wms_conferencias':   'conferencias',
+        'wms_putaway':        'putaway',
         'wms_inventarios':    'inventarios',
         'wms_transferencias': 'transferencias',
         'wms_bloqueios':      'bloqueios',

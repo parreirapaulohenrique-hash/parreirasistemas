@@ -25,28 +25,12 @@ window.loadControleView = function (viewId) {
 // MOCK DATA
 // ========================
 function getInventariosMock() {
-    let inv = JSON.parse(localStorage.getItem('wms_inventarios' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || 'null');
-    if (!inv) {
-        inv = [
-            {
-                id: 'INV-001', tipo: 'CÍCLICO', data: new Date().toISOString().split('T')[0], status: 'EM ANDAMENTO',
-                enderecos: [
-                    { endereco: '01-01-0101', sku: 'SKU-0001', desc: 'Parafuso Phillips M6x30', saldoSistema: 250, contagem: null, status: 'PENDENTE' },
-                    { endereco: '01-01-0102', sku: 'SKU-0002', desc: 'Porca Sextavada M6', saldoSistema: 480, contagem: 475, status: 'DIVERGENTE' },
-                    { endereco: '01-02-0201', sku: 'SKU-0003', desc: 'Arruela Lisa 1/4"', saldoSistema: 1200, contagem: 1200, status: 'OK' },
-                ]
-            },
-            {
-                id: 'INV-002', tipo: 'CÍCLICO', data: new Date(Date.now() - 86400000 * 3).toISOString().split('T')[0], status: 'FINALIZADO',
-                enderecos: [
-                    { endereco: '02-01-0101', sku: 'SKU-0006', desc: 'Chave Allen 5mm', saldoSistema: 42, contagem: 42, status: 'OK' },
-                    { endereco: '02-01-0201', sku: 'SKU-0007', desc: 'Broca HSS 8mm', saldoSistema: 80, contagem: 80, status: 'OK' },
-                ]
-            }
-        ];
-        localStorage.setItem('wms_inventarios' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(inv));
-    }
-    return inv;
+    const key = 'wms_inventarios' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    let inv = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!Array.isArray(inv)) return [];
+    const cleaned = inv.filter(i => !((i.id === 'INV-001' || i.id === 'INV-002') && Array.isArray(i.enderecos) && i.enderecos.some(e => e.sku === 'SKU-0001' || e.sku === 'SKU-0006')));
+    if (cleaned.length !== inv.length) localStorage.setItem(key, JSON.stringify(cleaned));
+    return cleaned;
 }
 
 // ========================
@@ -669,11 +653,9 @@ window.liberarBloqueio = function (blqId) {
 // 4. AJUSTE DE ESTOQUE
 // ========================
 function renderAjusteEstoque(container) {
-    const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
-    const historico = ajustes.length > 0 ? ajustes : [
-        { id: 'AJ-001', sku: 'SKU-1001', descricao: 'Parafuso M8x30', endereco: 'A-01-01-01', qtdAnterior: 500, qtdNova: 490, motivo: 'Avaria', usuario: 'supervisor1', data: new Date().toLocaleDateString('pt-BR'), status: 'aprovado' },
-        { id: 'AJ-002', sku: 'SKU-2015', descricao: 'Óleo 15W40', endereco: 'B-02-03-02', qtdAnterior: 120, qtdNova: 125, motivo: 'Recontagem', usuario: 'operador3', data: new Date().toLocaleDateString('pt-BR'), status: 'pendente' }
-    ];
+    const key = 'wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const ajustes = JSON.parse(localStorage.getItem(key) || '[]');
+    const historico = Array.isArray(ajustes) ? ajustes : [];
 
     container.innerHTML = `
         <div class="card">
@@ -681,6 +663,12 @@ function renderAjusteEstoque(container) {
                 <h3 style="font-size:0.95rem; font-weight:600;"><span class="material-icons-round" style="font-size:1.1rem; vertical-align:middle;">tune</span> Ajuste de Estoque</h3>
                 <button class="btn btn-primary" onclick="novoAjuste()"><span class="material-icons-round" style="font-size:1rem;">add</span> Novo Ajuste</button>
             </div>
+            ${historico.length === 0 ? `
+            <div style="padding:3rem; text-align:center; color:var(--text-secondary);">
+                <span class="material-icons-round" style="font-size:2rem; opacity:0.3; display:block; margin-bottom:0.5rem;">tune</span>
+                Nenhum ajuste de estoque registrado.<br>
+                <span style="font-size:0.8rem;">Clique em <strong>Novo Ajuste</strong> para solicitar correção de saldo (com envio ao MaxData após aprovação gerencial).</span>
+            </div>` : `
             <div style="overflow-x:auto;">
                 <table class="data-table">
                     <thead><tr><th>Ajuste</th><th>SKU</th><th>Endereço</th><th>Qtd Ant.</th><th>Qtd Nova</th><th>Diff</th><th>Motivo</th><th>Status</th></tr></thead>
@@ -689,7 +677,7 @@ function renderAjusteEstoque(container) {
         const diff = a.qtdNova - a.qtdAnterior;
         return `<tr>
                                 <td><strong>${a.id}</strong></td>
-                                <td>${a.sku}</td>
+                                <td>${a.sku}${a.descricao ? `<div style="font-size:0.72rem;color:var(--text-secondary);">${a.descricao}</div>` : ''}</td>
                                 <td>${a.endereco}</td>
                                 <td style="text-align:center;">${a.qtdAnterior}</td>
                                 <td style="text-align:center;">${a.qtdNova}</td>
@@ -698,72 +686,139 @@ function renderAjusteEstoque(container) {
                                 <td>
                                     ${a.status === 'pendente'
                 ? `<button onclick="aprovarAjuste('${a.id}')" class="btn btn-sm btn-success" style="padding:0.2rem 0.5rem; font-size:0.75rem;">Aprovar</button>`
-                : `<span class="badge ${a.status === 'aprovado' ? 'badge-success' : 'badge-warning'}">${a.status}</span>`
+                : `<span class="badge ${a.status === 'aprovado' ? 'badge-success' : 'badge-warning'}">${a.status}</span>${a.maxdataId ? ` <span style="font-size:0.68rem;color:#10b981;">ERP #${a.maxdataId}</span>` : ''}`
             }
                                 </td>
                             </tr>`;
     }).join('')}
                     </tbody>
                 </table>
-            </div>
+            </div>`}
         </div>
     `;
 }
 
-window.novoAjuste = function () {
+window.novoAjuste = async function () {
+    const sku = (prompt('Informe o SKU / Código do produto:') || '').trim();
+    if (!sku) return;
+    const endereco = (prompt('Informe o Endereço físico (ex: 01-01-0101):') || '').trim().toUpperCase();
+    if (!endereco) return;
+
+    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+    const addrs = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
+    const addrObj = addrs.find(a =>
+        (String(a.id || '').toUpperCase() === endereco || String(a.codigo || '').toUpperCase() === endereco) &&
+        (!a.sku || String(a.sku) === sku)
+    );
+    const qtdAnterior = addrObj && addrObj.status === 'OCUPADO' && String(addrObj.sku) === sku ? Number(addrObj.qty || 0) : 0;
+
+    let descricao = addrObj?.product || '';
+    if (!descricao && window.WmsErpCatalog && typeof window.WmsErpCatalog.get === 'function') {
+        const p = await window.WmsErpCatalog.get(sku).catch(() => null);
+        if (p) descricao = p.descricao || '';
+    }
+
+    const qtdNovaStr = prompt(`Saldo atual em ${endereco} para SKU ${sku}: ${qtdAnterior}\n\nInforme a NOVA quantidade física:`, String(qtdAnterior));
+    if (qtdNovaStr === null) return;
+    const qtdNova = Number(qtdNovaStr);
+    if (isNaN(qtdNova) || qtdNova < 0) { alert('Quantidade inválida.'); return; }
+    if (qtdNova === qtdAnterior) { alert('A nova quantidade é igual ao saldo atual.'); return; }
+
+    const motivo = (prompt('Motivo do ajuste (ex: Recontagem, Avaria, Quebra):', 'Recontagem') || '').trim() || 'Recontagem';
     const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
-    // Mocking a new adjustment request (in real app, this would come from a modal)
-    ajustes.push({ id: 'AJ-' + String(ajustes.length + 3).padStart(3, '0'), sku: 'SKU-0001', descricao: 'Parafuso Phillips M6x30', endereco: '01-01-0101', qtdAnterior: 100, qtdNova: 105, motivo: 'Recontagem', usuario: 'admin', data: new Date().toLocaleDateString('pt-BR'), status: 'pendente' });
+    const sess = (window.ParreiraAuth && ParreiraAuth.getSessao) ? ParreiraAuth.getSessao() : {};
+
+    ajustes.unshift({
+        id: 'AJ-' + String(ajustes.length + 1).padStart(3, '0'),
+        sku,
+        descricao: descricao || `SKU ${sku}`,
+        endereco,
+        qtdAnterior,
+        qtdNova,
+        motivo,
+        usuario: sess?.nome || sess?.login || 'operador',
+        data: new Date().toLocaleDateString('pt-BR'),
+        status: 'pendente'
+    });
     localStorage.setItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(ajustes));
-    alert('✅ Solicitação de Ajuste criada! Aprove na lista para efetivar o estoque.');
     renderAjusteEstoque(document.getElementById('view-dynamic'));
 };
 
-window.aprovarAjuste = function (id) {
-    const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+window.aprovarAjuste = async function (id) {
+    if (window.WmsFilial && !window.WmsFilial.isGerente()) {
+        alert('🔒 Somente Supervisor ou Administrador pode aprovar ajustes de estoque.');
+        return;
+    }
+
+    const key = 'wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const ajustes = JSON.parse(localStorage.getItem(key) || '[]');
     const ajuste = ajustes.find(a => a.id === id);
 
     if (ajuste && ajuste.status === 'pendente') {
-        const diff = ajuste.qtdNova - ajuste.qtdAnterior;
+        const diff = Number(ajuste.qtdNova) - Number(ajuste.qtdAnterior);
 
         if (window.StockManager) {
             if (diff > 0) {
-                // Add stock
                 window.StockManager.add(ajuste.sku, diff, ajuste.endereco, ajuste.descricao, 'UN');
             } else if (diff < 0) {
-                // Remove stock
-                window.StockManager.commit(ajuste.sku, Math.abs(diff));
+                window.StockManager.commit(ajuste.sku, Math.abs(diff), `AJUSTE ${id}`);
             }
         }
 
-        ajuste.status = 'aprovado';
-        localStorage.setItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(ajustes));
-
-        // Integration Hook
-        if (window.WmsIntegration) {
-            window.WmsIntegration.push('stock-levels', ajuste);
+        // Persiste endereço atualizado no Firestore (fonte oficial)
+        if (window.WmsStore && window.WmsStore.salvarEndereco) {
+            try {
+                const raw = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+                const addrs = Array.isArray(raw) ? raw : (raw.addresses || []);
+                const addrObj = addrs.find(a => String(a.id || '').toUpperCase() === String(ajuste.endereco).toUpperCase() || String(a.codigo || '').toUpperCase() === String(ajuste.endereco).toUpperCase());
+                if (addrObj) await window.WmsStore.salvarEndereco(addrObj);
+            } catch (e) { console.warn('[Ajuste] Firestore salvarEndereco:', e.message); }
         }
 
-        // INTEGRAÇÃO FASE 9: Notificar ERP sobre ajuste do WMS
+        ajuste.status = 'aprovado';
+        ajuste.aprovadoEm = new Date().toISOString();
+
+        let erpMsg = '';
+        if (window.WmsIntegration) {
+            const res = await window.WmsIntegration.push('stock-levels', { ...ajuste, diff }).catch(e => ({ status: 'error', message: e.message }));
+            if (res && res.status === 'ok') {
+                ajuste.maxdataId = res.adjustmentId || true;
+                erpMsg = `\n✅ MaxData: ${res.message}`;
+            } else if (res && res.message) {
+                erpMsg = `\nℹ️ ERP: ${res.message}`;
+            }
+        }
+
+        localStorage.setItem(key, JSON.stringify(ajustes));
+
         if (window.onWmsAjusteEstoque) {
             window.onWmsAjusteEstoque(ajuste.sku, diff, ajuste.motivo);
         }
 
-        alert(`Ajuste ${id} aprovado e estoque atualizado!`);
+        alert(`Ajuste ${id} aprovado e estoque atualizado!${erpMsg}`);
         renderAjusteEstoque(document.getElementById('view-dynamic'));
     }
 };
 
 // ========================
-// 5. CONTAGEM ROTATIVA
+// 5. CONTAGEM ROTATIVA (REAL POR RUA)
 // ========================
 function renderContagemRotativa(container) {
-    const contagens = [
-        { setor: 'Rua A', enderecos: 45, contados: 38, divergencias: 2, proxima: 'Seg 17/02', status: 'andamento' },
-        { setor: 'Rua B', enderecos: 62, contados: 62, divergencias: 0, proxima: 'Qua 19/02', status: 'concluido' },
-        { setor: 'Rua C', enderecos: 30, contados: 0, divergencias: 0, proxima: 'Sex 21/02', status: 'agendado' },
-        { setor: 'Blocado', enderecos: 18, contados: 12, divergencias: 1, proxima: 'Seg 17/02', status: 'andamento' }
-    ];
+    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+    const addrs = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
+    const byRua = new Map();
+    addrs.forEach(a => {
+        const rua = a.rua || String(a.id || '').split('-')[0] || 'Geral';
+        if (!byRua.has(rua)) byRua.set(rua, { setor: `Rua ${rua}`, enderecos: 0, contados: 0, divergencias: 0 });
+        const st = byRua.get(rua);
+        st.enderecos++;
+        if (a.status === 'OCUPADO') st.contados++;
+    });
+    const contagens = Array.from(byRua.values()).slice(0, 20).map(c => ({
+        ...c,
+        proxima: new Date().toLocaleDateString('pt-BR'),
+        status: c.contados === 0 ? 'agendado' : (c.contados >= c.enderecos ? 'concluido' : 'andamento')
+    }));
 
     container.innerHTML = `
         <div class="card">
@@ -846,10 +901,6 @@ function renderDivergencias(container) {
 // ========================
 function renderRastreabilidade(container) {
     const movs = JSON.parse(localStorage.getItem('wms_kardex' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
-    // Mock sample if empty so the UI isn't blank on first load
-    if (movs.length === 0) {
-        movs.push({ id: 'DEMO', data: new Date().toISOString(), tipo: 'SISTEMA', sku: '-', qtd: 0, doc: 'Setup', motivo: 'Inicialização do Log', usuario: 'system' });
-    }
 
     const tipoColor = { 'ENTRADA': 'var(--success)', 'SAIDA': 'var(--wms-primary)', 'AJUSTE': 'var(--warning)', 'SISTEMA': '#6366f1' };
 
@@ -923,16 +974,25 @@ function renderRastreabilidade(container) {
 // 8. LOG DE OPERAÇÕES
 // ========================
 function renderLogOperacoes(container) {
+    const ts = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const kardex = JSON.parse(localStorage.getItem('wms_kardex' + ts) || '[]');
+    const syncLogs = JSON.parse(localStorage.getItem('wms_sync_log' + ts) || '[]');
     const logs = [
-        { hora: '10:15:23', modulo: 'Recebimento', acao: 'NF 12345 conferida', usuario: 'operador1', ip: '192.168.1.10' },
-        { hora: '10:32:05', modulo: 'Armazenagem', acao: 'Putaway SKU-1001 → A-01-01-01', usuario: 'operador1', ip: '192.168.1.10' },
-        { hora: '11:00:12', modulo: 'Separação', acao: 'Onda OND-003 liberada', usuario: 'supervisor1', ip: '192.168.1.5' },
-        { hora: '11:15:40', modulo: 'Inventário', acao: 'Contagem Rua B iniciada', usuario: 'auditor1', ip: '192.168.1.8' },
-        { hora: '11:30:55', modulo: 'Transferência', acao: 'SKU-1001 movido A-01-01 → A-01-02', usuario: 'operador2', ip: '192.168.1.11' },
-        { hora: '14:00:08', modulo: 'Bloqueio', acao: 'Endereço C-03-01-01 bloqueado', usuario: 'supervisor1', ip: '192.168.1.5' },
-        { hora: '14:35:22', modulo: 'Expedição', acao: 'Carga CRG-002 liberada', usuario: 'supervisor1', ip: '192.168.1.5' },
-        { hora: '15:20:11', modulo: 'Ajuste', acao: 'SKU-2015 ajustado -5un', usuario: 'supervisor1', ip: '192.168.1.5' }
-    ];
+        ...kardex.map(k => ({
+            hora: k.data ? new Date(k.data).toLocaleTimeString('pt-BR') : '-',
+            modulo: k.tipo === 'ENTRADA' ? 'Recebimento' : (k.tipo === 'SAIDA' ? 'Separação' : (k.tipo === 'AJUSTE' ? 'Ajuste' : 'Transferência')),
+            acao: `${k.tipo || 'MOV'} SKU ${k.sku || '-'} (${k.qtd || 0}) — ${k.motivo || k.doc || ''}`,
+            usuario: k.usuario || 'sistema',
+            ip: 'WMS'
+        })),
+        ...syncLogs.map(s => ({
+            hora: s.timestamp ? new Date(s.timestamp).toLocaleTimeString('pt-BR') : '-',
+            modulo: 'Integração',
+            acao: `${s.entity}: ${s.message || s.status}`,
+            usuario: 'MaxData',
+            ip: s.direction || 'API'
+        }))
+    ].slice(0, 60);
 
     const modColor = { 'Recebimento': '#22c55e', 'Armazenagem': '#3b82f6', 'Separação': '#f59e0b', 'Inventário': '#8b5cf6', 'Transferência': '#6366f1', 'Bloqueio': '#ef4444', 'Expedição': '#06b6d4', 'Ajuste': '#f97316' };
 

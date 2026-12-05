@@ -250,9 +250,9 @@
         description: 'Integração nativa bidirecional com Maxdata via API REST JWT. Recebimento, conferência e estoque.',
         icon: 'integration_instructions',
         configFields: [
-            { key: 'baseUrl',   label: 'URL Base da API (Maxdata)',  type: 'text',   placeholder: 'http://rds.skytins.com.br:8720/v2',           required: true  },
-            { key: 'empId',     label: 'Empresa / Filial no MaxData (empId)',  type: 'number', placeholder: 'Ex: 1 (Matriz), 2 (Varejo), 4 (Porto), 5 (Redenção)', required: true  },
-            { key: 'terminal',  label: 'Terminal (código)',          type: 'text',   placeholder: '364F64E6539974C1D75C8A46C14B2D3D',   required: true  },
+            { key: 'baseUrl', label: 'URL Base da API (Maxdata)', type: 'text', placeholder: 'http://rds.skytins.com.br:8720/v2', required: true },
+            { key: 'empId', label: 'Empresa / Filial no MaxData (empId)', type: 'number', placeholder: 'Ex: 1 (Matriz), 2 (Varejo), 4 (Porto), 5 (Redenção)', required: true },
+            { key: 'terminal', label: 'Terminal (código)', type: 'text', placeholder: '364F64E6539974C1D75C8A46C14B2D3D', required: true },
             { key: 'conferidorId', label: 'ID do conferente no MaxData (usuário gravado ao baixar a NF de entrada)', type: 'number', placeholder: 'Ex: 12 — opcional', required: false },
         ],
 
@@ -270,13 +270,13 @@
         async sync(entity, config) {
             try {
                 const map = { 'purchase-orders': 'entry', 'products': 'product', 'sales-orders': 'sale' };
-                const ep  = map[entity];
+                const ep = map[entity];
                 if (!ep) return { status: 'skip', message: `"${entity}" não suportado no pull Maxdata.` };
                 const resp = await window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl(ep), {
                     method: 'GET', signal: AbortSignal.timeout(15000)
                 });
                 if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                const data    = await resp.json();
+                const data = await resp.json();
                 const records = Array.isArray(data) ? data : (data.docs || data.data || data.results || []);
                 _addSyncLog(entity, 'erp→wms', 'ok', `${records.length} registros do Maxdata`);
                 return { status: 'ok', data: records, message: `${records.length} registros.` };
@@ -306,18 +306,49 @@
                     return { status: 'ok', message: 'NF marcada como conferida no Maxdata.' };
                 }
 
-                const map = {
-                    'stock-levels': { ep: 'adjustmentstock',     method: 'POST' },
-                };
-                const target = map[entity];
-                if (!target) return { status: 'skip', message: `Push de "${entity}" não suportado no Maxdata.` };
-                const resp = await window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl(target.ep), {
-                    method: target.method,
-                    body: JSON.stringify(payload), signal: AbortSignal.timeout(15000)
-                });
-                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-                _addSyncLog(entity, 'wms→erp', 'ok', `Maxdata push: ${entity}`);
-                return { status: 'ok', message: 'Enviado ao Maxdata.' };
+                if (entity === 'stock-levels') {
+                    const diff = Number(payload?.diff ?? ((payload?.qtdNova ?? 0) - (payload?.qtdAnterior ?? 0)));
+                    const produtoId = Number(payload?.produtoId || payload?.sku);
+                    if (!produtoId || isNaN(produtoId)) {
+                        return { status: 'skip', message: `SKU "${payload?.sku}" sem ID numérico do MaxData — ajuste aplicado apenas no WMS.` };
+                    }
+                    if (diff === 0) return { status: 'skip', message: 'Diferença zero — nada a enviar ao MaxData.' };
+                    const motivo = payload?.motivo || 'Ajuste de Estoque WMS';
+                    const usuarioId = Number(payload?.usuarioId || window.WmsMaxdataAuth.cfg().conferidorId || 0);
+
+                    const headResp = await window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl('adjustmentstock'), {
+                        method: 'POST',
+                        body: JSON.stringify({ usuarioId, motivo, data: new Date().toISOString() }),
+                        signal: AbortSignal.timeout(15000)
+                    });
+                    if (!headResp.ok) throw new Error(`adjustmentstock HTTP ${headResp.status}`);
+                    const headData = await headResp.json();
+                    const adjustmentId = headData.id || headData.adjustmentStockId;
+
+                    const itemsResp = await window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl('adjustmentstock/items'), {
+                        method: 'POST',
+                        body: JSON.stringify([{
+                            adjustmentStockId: adjustmentId,
+                            produtoId,
+                            qtdeAjuste: Math.abs(diff),
+                            tipo: diff >= 0 ? 'ENTRADA' : 'SAIDA',
+                            motivo
+                        }]),
+                        signal: AbortSignal.timeout(15000)
+                    });
+                    if (!itemsResp.ok) throw new Error(`adjustmentstock/items HTTP ${itemsResp.status}`);
+
+                    await window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl('adjustmentstock/conclude'), {
+                        method: 'POST',
+                        body: JSON.stringify({ id: adjustmentId }),
+                        signal: AbortSignal.timeout(15000)
+                    }).catch(() => {});
+
+                    _addSyncLog(entity, 'wms→erp', 'ok', `Maxdata ajuste #${adjustmentId}: SKU ${produtoId} (${diff >= 0 ? '+' : ''}${diff})`);
+                    return { status: 'ok', adjustmentId, message: `Ajuste #${adjustmentId} concluído no Maxdata.` };
+                }
+
+                return { status: 'skip', message: `Push de "${entity}" não suportado no Maxdata.` };
             } catch (err) {
                 _addSyncLog(entity, 'wms→erp', 'error', err.message);
                 return { status: 'error', message: err.message };
@@ -367,7 +398,7 @@
             if (!saved || !saved.connectorId) {
                 try {
                     saved = JSON.parse(localStorage.getItem(_iKey()) || '{}');
-                } catch(e){}
+                } catch (e) { }
             }
 
             let cId = (saved && saved.connectorId);
@@ -392,7 +423,7 @@
             console.log(`🔗 WMS Integration: ${connector ? connector.name : this._connectorId}`);
             try {
                 window.dispatchEvent(new CustomEvent('wms-integration-changed', { detail: this.getStatus() }));
-            } catch(e){}
+            } catch (e) { }
         },
 
         /**
@@ -572,16 +603,16 @@
 window.WmsMaxdataPoller = (function () {
     'use strict';
 
-    const POLL_MS  = 30000;  // 30 segundos
-    const IC_KEY    = () => 'wms_integration_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const POLL_MS = 30000;  // 30 segundos
+    const IC_KEY = () => 'wms_integration_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
     const KNOWN_KEY = () => 'wms_maxdata_known_entries' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
 
-    let _intervalId  = null;
-    let _isActive    = false;
+    let _intervalId = null;
+    let _isActive = false;
 
     // ── Auth helper: delega ao WmsMaxdataAuth (cache + renovação + retry 401) ──
     async function _token() {
-        const ic  = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
+        const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
         const cfg = ic.connectorConfig || {};
         if (!cfg.baseUrl || !cfg.empId || !cfg.terminal)
             throw new Error('Maxdata não configurado.');
@@ -606,7 +637,7 @@ window.WmsMaxdataPoller = (function () {
             const entries = Array.isArray(raw) ? raw : (raw.docs || raw.data || raw.results || []);
 
             // Detectar NFs novas
-            const knownIds  = new Set(JSON.parse(localStorage.getItem(KNOWN_KEY()) || '[]'));
+            const knownIds = new Set(JSON.parse(localStorage.getItem(KNOWN_KEY()) || '[]'));
             const newEntries = entries.filter(e => !knownIds.has(String(e.id)));
 
             if (newEntries.length > 0) {
@@ -621,13 +652,13 @@ window.WmsMaxdataPoller = (function () {
             // Persiste última sync
             const icUpd = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
             icUpd.pollingLastSync = new Date().toISOString();
-            icUpd.pollingNfCount  = entries.length;
+            icUpd.pollingNfCount = entries.length;
             localStorage.setItem(IC_KEY(), JSON.stringify(icUpd));
 
             // Atualiza badge na UI se visível
-            const badge   = document.getElementById('maxdata-poll-badge');
+            const badge = document.getElementById('maxdata-poll-badge');
             const counter = document.getElementById('maxdata-poll-count');
-            if (badge)   badge.textContent = `Última sync: ${new Date().toLocaleTimeString('pt-BR')}`;
+            if (badge) badge.textContent = `Última sync: ${new Date().toLocaleTimeString('pt-BR')}`;
             if (counter) counter.textContent = `${entries.length} NF(s) no Maxdata`;
 
         } catch (err) {

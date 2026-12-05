@@ -17,89 +17,88 @@ window.loadEntradaView = function (viewId) {
 };
 
 // ========================
-// MOCK DATA HELPERS
+// HELPERS REAIS (SEM DADOS FICTÍCIOS)
 // ========================
+function _entSuffix() {
+    return window.getTenantSuffix ? window.getTenantSuffix() : '';
+}
+
 function getDocasMock() {
-    let docas = JSON.parse(localStorage.getItem('wms_docas' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || 'null');
-    if (!docas) {
+    const key = 'wms_docas' + _entSuffix();
+    let docas = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!Array.isArray(docas) || docas.length === 0) {
+        // Tenta ler docas cadastradas em Cadastros → Docas
+        try {
+            const cad = JSON.parse(localStorage.getItem('wms_cadastros') || '{}');
+            if (Array.isArray(cad.docas) && cad.docas.length > 0) {
+                return cad.docas.map((d, idx) => ({
+                    id: d.codigo || `DOCA-0${idx + 1}`,
+                    name: d.nome || d.codigo || `Doca ${idx + 1}`,
+                    type: d.tipo || 'MISTA',
+                    status: d.ativa === false ? 'INATIVA' : 'LIVRE'
+                }));
+            }
+        } catch (_) {}
         docas = [
             { id: 'DOCA-01', name: 'Doca 01 - Recebimento', type: 'RECEBIMENTO', status: 'LIVRE' },
-            { id: 'DOCA-02', name: 'Doca 02 - Recebimento', type: 'RECEBIMENTO', status: 'LIVRE' },
-            { id: 'DOCA-03', name: 'Doca 03 - Expedição', type: 'EXPEDIÇÃO', status: 'LIVRE' },
-            { id: 'DOCA-04', name: 'Doca 04 - Mista', type: 'MISTA', status: 'LIVRE' },
+            { id: 'DOCA-02', name: 'Doca 02 - Expedição', type: 'EXPEDIÇÃO', status: 'LIVRE' }
         ];
-        localStorage.setItem('wms_docas' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(docas));
+        localStorage.setItem(key, JSON.stringify(docas));
     }
     return docas;
 }
 
 function getAgendamentosMock() {
-    let agendamentos = JSON.parse(localStorage.getItem('wms_agendamentos' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || 'null');
-    if (!agendamentos) {
-        const today = new Date().toISOString().split('T')[0];
-        const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
-        agendamentos = [
-            { id: 'AG-001', doca: 'DOCA-01', fornecedor: 'Distribuidora ABC Ltda', nf: '12345', data: today, hora: '08:00', status: 'CONFIRMADO', itens: 15, tipo: 'RECEBIMENTO' },
-            { id: 'AG-002', doca: 'DOCA-02', fornecedor: 'Metalúrgica São Paulo', nf: '67890', data: today, hora: '10:30', status: 'EM OPERAÇÃO', itens: 8, tipo: 'RECEBIMENTO' },
-            { id: 'AG-003', doca: 'DOCA-01', fornecedor: 'Ferramentas Nacional', nf: '11223', data: today, hora: '14:00', status: 'PENDENTE', itens: 22, tipo: 'RECEBIMENTO' },
-            { id: 'AG-004', doca: 'DOCA-03', fornecedor: 'Cliente Final S.A.', nf: '99001', data: today, hora: '09:00', status: 'CONCLUÍDO', itens: 5, tipo: 'EXPEDIÇÃO' },
-            { id: 'AG-005', doca: 'DOCA-02', fornecedor: 'Insumos Industriais ME', nf: '44556', data: tomorrow, hora: '08:00', status: 'PENDENTE', itens: 30, tipo: 'RECEBIMENTO' },
-            { id: 'AG-006', doca: 'DOCA-04', fornecedor: 'Auto Peças Rápido', nf: '77889', data: tomorrow, hora: '11:00', status: 'PENDENTE', itens: 12, tipo: 'RECEBIMENTO' },
-        ];
-        localStorage.setItem('wms_agendamentos' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(agendamentos));
-    }
-    return agendamentos;
+    const key = 'wms_agendamentos' + _entSuffix();
+    const list = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!Array.isArray(list)) return [];
+    const legacyForn = new Set(['Distribuidora ABC Ltda', 'Metalúrgica São Paulo', 'Ferramentas Nacional', 'Cliente Final S.A.', 'Insumos Industriais ME', 'Auto Peças Rápido']);
+    const cleaned = list.filter(a => !(String(a.id || '').startsWith('AG-00') && legacyForn.has(a.fornecedor)));
+    if (cleaned.length !== list.length) localStorage.setItem(key, JSON.stringify(cleaned));
+    return cleaned;
 }
 
 function getConferenciasMock() {
-    let conferencias = JSON.parse(localStorage.getItem('wms_conferencias' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || 'null');
-    if (!conferencias) {
-        conferencias = [
-            {
-                id: 'CONF-001', nf: '12345', fornecedor: 'Distribuidora ABC Ltda', dataRecebimento: new Date().toISOString(),
-                status: 'EM CONFERÊNCIA', conferente: 'João Silva',
-                itens: [
-                    { sku: 'SKU-0001', desc: 'Parafuso Phillips M6x30', qtdNF: 500, qtdFisica: 500, status: 'OK' },
-                    { sku: 'SKU-0002', desc: 'Porca Sextavada M6', qtdNF: 200, qtdFisica: 195, status: 'DIVERGENTE' },
-                    { sku: 'SKU-0003', desc: 'Arruela Lisa 1/4"', qtdNF: 1000, qtdFisica: null, status: 'PENDENTE' },
-                ]
-            },
-            {
-                id: 'CONF-002', nf: '67890', fornecedor: 'Metalúrgica São Paulo', dataRecebimento: new Date().toISOString(),
-                status: 'CONCLUÍDA', conferente: 'Maria Souza',
-                itens: [
-                    { sku: 'SKU-0006', desc: 'Chave Allen 5mm Tramontina', qtdNF: 50, qtdFisica: 50, status: 'OK' },
-                    { sku: 'SKU-0007', desc: 'Broca HSS 8mm Bosch', qtdNF: 100, qtdFisica: 100, status: 'OK' },
-                ]
-            },
-            {
-                id: 'CONF-003', nf: '11223', fornecedor: 'Ferramentas Nacional', dataRecebimento: new Date().toISOString(),
-                status: 'PENDENTE', conferente: '',
-                itens: [
-                    { sku: 'SKU-0004', desc: 'Óleo Lubrificante WD-40 300ml', qtdNF: 48, qtdFisica: null, status: 'PENDENTE' },
-                    { sku: 'SKU-0005', desc: 'Fita Isolante 3M 20m', qtdNF: 200, qtdFisica: null, status: 'PENDENTE' },
-                    { sku: 'SKU-0009', desc: 'Disco de Corte 7" DeWalt', qtdNF: 30, qtdFisica: null, status: 'PENDENTE' },
-                ]
-            }
-        ];
-        localStorage.setItem('wms_conferencias' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(conferencias));
+    const key = 'wms_conferencias' + _entSuffix();
+    const list = JSON.parse(localStorage.getItem(key) || 'null');
+    if (Array.isArray(list)) {
+        const legacyForn = new Set(['Distribuidora ABC Ltda', 'Metalúrgica São Paulo', 'Ferramentas Nacional']);
+        const cleaned = list.filter(c => !(String(c.id || '').startsWith('CONF-00') && legacyForn.has(c.fornecedor)));
+        if (cleaned.length !== list.length) localStorage.setItem(key, JSON.stringify(cleaned));
+        if (cleaned.length > 0) return cleaned;
     }
-    return conferencias;
+    // Espelha recebimentos reais (inbound.js / Coletor) caso wms_conferencias esteja vazio
+    try {
+        const receipts = JSON.parse(localStorage.getItem('wms_receipts' + _entSuffix()) || '[]');
+        if (Array.isArray(receipts) && receipts.length > 0) {
+            return receipts.map(r => ({
+                id: r.id || `REC-${r.nfNumero || ''}`,
+                nf: r.nfNumero || r.nf || '-',
+                fornecedor: r.fornecedor || 'Fornecedor ERP',
+                dataRecebimento: r.criadoEm || r.data || new Date().toISOString(),
+                status: r.status === 'concluido' || r.status === 'finalizado' ? 'CONCLUÍDA' : (r.status === 'em_conferencia' ? 'EM CONFERÊNCIA' : 'PENDENTE'),
+                conferente: r.conferente || '',
+                itens: (r.itens || []).map(it => ({
+                    sku: it.sku || it.codigo || '',
+                    desc: it.descricao || it.desc || '',
+                    qtdNF: Number(it.qtdNF ?? it.qtdEsperada ?? it.qtd ?? 0),
+                    qtdFisica: it.qtdConferida != null ? Number(it.qtdConferida) : null,
+                    status: it.qtdConferida == null ? 'PENDENTE' : (Number(it.qtdConferida) === Number(it.qtdNF ?? it.qtdEsperada ?? 0) ? 'OK' : 'DIVERGENTE')
+                }))
+            }));
+        }
+    } catch (_) {}
+    return [];
 }
 
 function getPutawayTasksMock() {
-    let tasks = JSON.parse(localStorage.getItem('wms_putaway' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || 'null');
-    if (!tasks) {
-        tasks = [
-            { id: 'PUT-001', sku: 'SKU-0001', desc: 'Parafuso Phillips M6x30', qtd: 500, lote: 'L2026-050', nf: '12345', enderecoSugerido: '01-01-0101', status: 'PENDENTE', prioridade: 'ALTA' },
-            { id: 'PUT-002', sku: 'SKU-0002', desc: 'Porca Sextavada M6', qtd: 195, lote: 'L2026-051', nf: '12345', enderecoSugerido: '01-01-0102', status: 'PENDENTE', prioridade: 'ALTA' },
-            { id: 'PUT-003', sku: 'SKU-0006', desc: 'Chave Allen 5mm Tramontina', qtd: 50, lote: 'L2026-052', nf: '67890', enderecoSugerido: '02-01-0101', status: 'ARMAZENADO', prioridade: 'NORMAL' },
-            { id: 'PUT-004', sku: 'SKU-0007', desc: 'Broca HSS 8mm Bosch', qtd: 100, lote: 'L2026-053', nf: '67890', enderecoSugerido: '02-01-0201', status: 'ARMAZENADO', prioridade: 'NORMAL' },
-            { id: 'PUT-005', sku: 'SKU-0010', desc: 'Cimento Cola AC-III 20kg', qtd: 40, lote: 'L2026-060', nf: '44556', enderecoSugerido: '03-01-0101', status: 'PENDENTE', prioridade: 'BAIXA' },
-        ];
-        localStorage.setItem('wms_putaway' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(tasks));
-    }
-    return tasks;
+    const key = 'wms_putaway' + _entSuffix();
+    const list = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!Array.isArray(list)) return [];
+    const legacyNfs = new Set(['12345', '67890', '44556']);
+    const cleaned = list.filter(t => !(String(t.id || '').startsWith('PUT-00') && legacyNfs.has(String(t.nf)) && String(t.lote || '').startsWith('L2026-0')));
+    if (cleaned.length !== list.length) localStorage.setItem(key, JSON.stringify(cleaned));
+    return cleaned;
 }
 
 // ========================
