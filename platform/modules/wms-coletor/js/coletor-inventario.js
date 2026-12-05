@@ -247,9 +247,9 @@ window.ColetorInventario = (function () {
         const c = (codigo || '').trim().toUpperCase();
         if (!c) return null;
 
-        // 1. Procurar em produtos de cadastros.js (se disponivel)
+        // 1. Procurar em produtos de cadastros.js (wms_cadastros)
         try {
-            const cadData = JSON.parse(localStorage.getItem('wms_mock_cadastros') || '{}');
+            const cadData = JSON.parse(localStorage.getItem('wms_cadastros') || '{}');
             const prods = cadData['produtos'] || [];
             const p = prods.find(x => 
                 (x.codigo || '').toUpperCase() === c || 
@@ -275,14 +275,28 @@ window.ColetorInventario = (function () {
         return { sku: c, descricao: 'Produto ' + c, fabricante: 'N/I', barcode: c };
     }
 
-    function processarProdutoBipado(codigo) {
+    async function processarProdutoBipado(codigo) {
         const rawCode = (codigo || '').trim();
         if (!rawCode) return;
 
         const inp = document.getElementById('inv-produto-inp');
         if (inp) inp.value = '';
 
-        const produto = _localizarProduto(rawCode);
+        let produto = _localizarProduto(rawCode);
+        // Se caiu no fallback genérico, consulta o catálogo ERP (WmsErpCatalog: SKU, ref. fabricante ou EAN)
+        if (produto && produto.fabricante === 'N/I' && window.WmsErpCatalog && typeof window.WmsErpCatalog.findByCode === 'function') {
+            try {
+                const erpProd = await window.WmsErpCatalog.findByCode(rawCode);
+                if (erpProd) {
+                    produto = {
+                        sku: erpProd.sku || rawCode,
+                        descricao: erpProd.descricao || produto.descricao,
+                        fabricante: erpProd.fabricante || 'ERP',
+                        barcode: erpProd.ean || erpProd.codigoFab || rawCode
+                    };
+                }
+            } catch (_) {}
+        }
         if (!produto) {
             showToast('Produto não identificado', 'error');
             return;

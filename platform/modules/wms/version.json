@@ -1,6 +1,6 @@
 {
-  "version": "2.5.1",
-  "date": "2026-12-04",
-  "build": "20261204-1756",
-  "last_change": "Fix: Painel Gerencial de Filial Ativa (Testar Filiais / Definir Filial Ativa) conectado diretamente na tela real de Configurações → Integrações (#view-cfg-integracao) acima do formulário ErpUI, com sincronização bidirecional de empId/terminal e bloqueio de edição para operadores"
+  "version": "2.6.0",
+  "date": "2026-12-05",
+  "build": "20261205-0828",
+  "last_change": "Cloud Sync em chunks para Clientes (~3.700+), Catálogo ERP (~19.000 produtos) e saldo SEM ENDEREÇO via WmsErpCatalog + Firestore — todos os PCs e Coletores carregam automaticamente sem precisar resincronizar em cada máquina; Coletor Inventário corrigido para ler wms_cadastros e WmsErpCatalog"
 }

@@ -1,5 +1,5 @@
 {
-  "version": "3.23.3",
-  "build": 154,
-  "last_change": "2026-12-04: Filial ativa definida pela gerência no WMS (empId/terminal MaxData) aplicada automaticamente no Coletor, com badge somente leitura no topo — operador não altera a filial"
+  "version": "3.23.4",
+  "build": 155,
+  "last_change": "2026-12-05: Inventário no Coletor corrigido para consultar wms_cadastros e WmsErpCatalog (SKU, ref. fabricante e EAN) + hidratação automática em nuvem do catálogo ERP e clientes"
 }

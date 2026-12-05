@@ -68,6 +68,71 @@ window.WmsErpCatalog = (function () {
     });
     const _norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
 
+    // ─── Helpers Nuvem (Firestore em chunks < 1 MB) ───────────────
+    let _hydratePromise = null;
+    function _tenantId() {
+        try {
+            if (window.ParreiraAuth && ParreiraAuth.getSessao) {
+                const s = ParreiraAuth.getSessao();
+                if (s?.tenantId || s?.tenant) return String(s.tenantId || s.tenant).replace('_hml', '');
+            }
+        } catch (_) {}
+        try {
+            const p = JSON.parse(sessionStorage.getItem('parreira_session') || 'null');
+            if (p?.tenantId || p?.tenant) return String(p.tenantId || p.tenant).replace('_hml', '');
+        } catch (_) {}
+        const m = (typeof location !== 'undefined' ? location.pathname : '').match(/\/wms(?:-coletor)?\/([^\/]+)/);
+        if (m && !/\.html?$/i.test(m[1])) return String(m[1]).replace('_hml', '');
+        return 'centralpecas';
+    }
+    function _db() {
+        return (typeof firebase !== 'undefined' && firebase.firestore) ? firebase.firestore() : null;
+    }
+    async function _writeChunks(colRef, prefix, items, chunkSize, mapFn, extraMeta = {}) {
+        const list = Array.isArray(items) ? items : [];
+        const chunks = [];
+        for (let i = 0; i < list.length; i += chunkSize) {
+            chunks.push(list.slice(i, i + chunkSize).map(mapFn));
+        }
+        const updatedAt = new Date().toISOString();
+        const metaRef = colRef.doc(prefix ? `${prefix}_meta` : 'meta');
+        const oldMeta = await metaRef.get().catch(() => null);
+        const oldChunks = oldMeta?.exists ? Number(oldMeta.data()?.chunks || 0) : 0;
+
+        // Grava em lotes de 4 chunks paralelos para não sobrecarregar o navegador
+        for (let i = 0; i < chunks.length; i += 4) {
+            await Promise.all(chunks.slice(i, i + 4).map((arr, j) => {
+                const idx = i + j;
+                const docId = prefix ? `${prefix}_chunk_${idx}` : `chunk_${idx}`;
+                return colRef.doc(docId).set({ items: arr, idx, updatedAt });
+            }));
+        }
+        await metaRef.set({ total: list.length, chunks: chunks.length, updatedAt, ...extraMeta });
+        // Remove chunks sobressalentes caso a base tenha diminuído
+        for (let k = chunks.length; k < oldChunks; k++) {
+            const docId = prefix ? `${prefix}_chunk_${k}` : `chunk_${k}`;
+            colRef.doc(docId).delete().catch(() => {});
+        }
+        return { total: list.length, chunks: chunks.length, updatedAt };
+    }
+    async function _readChunks(colRef, prefix, metaData) {
+        const totalChunks = Number(metaData?.chunks || 0);
+        if (!totalChunks) return [];
+        const all = [];
+        for (let i = 0; i < totalChunks; i += 4) {
+            const batch = [];
+            for (let j = i; j < Math.min(i + 4, totalChunks); j++) {
+                const docId = prefix ? `${prefix}_chunk_${j}` : `chunk_${j}`;
+                batch.push(colRef.doc(docId).get());
+            }
+            const snaps = await Promise.all(batch);
+            for (const s of snaps) {
+                if (s.exists && Array.isArray(s.data()?.items)) all.push(...s.data().items);
+            }
+        }
+        return all;
+    }
+
     async function _getAll(store) {
         const db = await _open();
         return _req(db.transaction(store).objectStore(store).getAll());
@@ -198,6 +263,13 @@ window.WmsErpCatalog = (function () {
         await _setMeta('lastSync', { at: new Date().toISOString(), total: salvos });
         const dur = ((Date.now() - inicio) / 1000).toFixed(1);
         log('success', `✅ ${salvos.toLocaleString('pt-BR')} produtos no catálogo do WMS (${novos} novos, ${removidos} removidos) em ${dur}s.`);
+        // Publica catálogo na nuvem em chunks para todos os computadores e coletores
+        try {
+            const pub = await pushCatalogCloud({ onLog: log });
+            if (pub) await _setMeta('cloudHydrate', { at: pub.updatedAt, total: pub.total });
+        } catch (e) {
+            log('warning', `⚠️ Catálogo salvo localmente, mas falha ao publicar na nuvem: ${e.message}`);
+        }
         try { window.dispatchEvent(new CustomEvent('wms:catalogo-atualizado', { detail: { total: salvos } })); } catch (_) {}
         return { added: novos, updated: salvos - novos, errors: 0, total: salvos, removed: removidos, duration: dur };
     }
@@ -300,6 +372,7 @@ window.WmsErpCatalog = (function () {
         }
         await _done(tx);
         await _setMeta('cargaInicial', { at: agora, linhas, qtdTotal });
+        pushSemEnderecoCloud().catch(e => console.warn('[WmsErpCatalog] pushSemEnderecoCloud:', e.message));
         return { linhas, qtdTotal };
     }
 
@@ -322,7 +395,10 @@ window.WmsErpCatalog = (function () {
                 if (novo > 0) st.put({ ...(cur || { sku: String(sku), origem: 'AJUSTE', data: new Date().toISOString() }), ...info, sku: String(sku), qtd: novo });
                 else if (cur) st.delete(String(sku));
             };
-            tx.oncomplete = () => resolve({ sku: String(sku), restante });
+            tx.oncomplete = () => {
+                pushSemEnderecoCloud().catch(e => console.warn('[WmsErpCatalog] pushSemEnderecoCloud:', e.message));
+                resolve({ sku: String(sku), restante });
+            };
             tx.onabort = tx.onerror = () => reject(erro || tx.error);
         }));
     }
@@ -356,13 +432,174 @@ window.WmsErpCatalog = (function () {
         });
         data.clientes = [...manuais, ...doErp];
         localStorage.setItem(CAD_KEY, JSON.stringify(data));
+        pushClientesCloud(data.clientes).catch(e => console.warn('[WmsErpCatalog] pushClientesCloud:', e.message));
         return { total: doErp.length, novos, manuais: manuais.length };
+    }
+
+    // ─── Cloud Sync: Catálogo ERP, SEM ENDEREÇO e Clientes ───────
+    async function pushCatalogCloud(opts = {}) {
+        const db = _db();
+        if (!db) return null;
+        const log = opts.onLog || (() => {});
+        const prods = await _produtos();
+        if (!prods.length) return null;
+        log('info', `☁️ Publicando ${prods.length.toLocaleString('pt-BR')} produtos na nuvem para todos os dispositivos...`);
+        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_catalog_chunks');
+        const res = await _writeChunks(colRef, '', prods, 1200, (p) => {
+            const copy = { ...p };
+            delete copy._busca; // reconstruído localmente ao hidratar (economiza ~35% do doc)
+            return copy;
+        });
+        log('success', `☁️ Catálogo publicado na nuvem (${res.chunks} lote(s)). Outros PCs e Coletores já receberão automaticamente.`);
+        return res;
+    }
+
+    async function hidratarCatalogCloud() {
+        const db = _db();
+        if (!db) return false;
+        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_catalog_chunks');
+        const metaSnap = await colRef.doc('meta').get().catch(() => null);
+        if (!metaSnap || !metaSnap.exists) return false;
+        const meta = metaSnap.data() || {};
+        const localCount = await count().catch(() => 0);
+        const localHyd = await getMeta('cloudHydrate').catch(() => null);
+        if (localCount > 0 && localHyd?.at && meta.updatedAt && meta.updatedAt <= localHyd.at) return false;
+
+        const items = await _readChunks(colRef, '', meta);
+        if (!items.length) return false;
+
+        const idb = await _open();
+        for (let i = 0; i < items.length; i += 2500) {
+            const tx = idb.transaction(ST_PROD, 'readwrite');
+            const st = tx.objectStore(ST_PROD);
+            if (i === 0 && localCount > 0) st.clear();
+            for (const p of items.slice(i, i + 2500)) {
+                p._busca = _norm([p.sku, p.codigoFab, p.descricao, p.fabricante].join(' '));
+                st.put(p);
+            }
+            await _done(tx);
+        }
+        _cache = null;
+        await _setMeta('cloudHydrate', { at: meta.updatedAt, total: items.length });
+        await _setMeta('lastSync', { at: meta.updatedAt, total: items.length });
+        console.log(`☁️ [WmsErpCatalog] ${items.length} produto(s) hidratados da nuvem.`);
+        try { window.dispatchEvent(new CustomEvent('wms:catalogo-atualizado', { detail: { total: items.length, fromCloud: true } })); } catch (_) {}
+        return true;
+    }
+
+    async function pushSemEnderecoCloud() {
+        const db = _db();
+        if (!db) return null;
+        const list = await listSemEndereco();
+        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_config');
+        return _writeChunks(colRef, 'sem_endereco', list, 1500, x => x);
+    }
+
+    async function hidratarSemEnderecoCloud() {
+        const db = _db();
+        if (!db) return false;
+        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_config');
+        const metaSnap = await colRef.doc('sem_endereco_meta').get().catch(() => null);
+        if (!metaSnap || !metaSnap.exists) return false;
+        const meta = metaSnap.data() || {};
+        const local = await listSemEndereco().catch(() => []);
+        const localMeta = await getMeta('semEndCloud').catch(() => null);
+        if (local.length > 0 && localMeta?.at && meta.updatedAt && meta.updatedAt <= localMeta.at) return false;
+
+        const items = await _readChunks(colRef, 'sem_endereco', meta);
+        const idb = await _open();
+        const tx = idb.transaction(ST_SEM, 'readwrite');
+        const st = tx.objectStore(ST_SEM);
+        st.clear();
+        for (const it of items) st.put(it);
+        await _done(tx);
+        await _setMeta('semEndCloud', { at: meta.updatedAt, total: items.length });
+        console.log(`☁️ [WmsErpCatalog] ${items.length} saldo(s) SEM ENDEREÇO hidratado(s) da nuvem.`);
+        try { window.dispatchEvent(new CustomEvent('wms:sem-endereco-atualizado', { detail: { total: items.length } })); } catch (_) {}
+        return true;
+    }
+
+    async function pushClientesCloud(clientesList) {
+        const db = _db();
+        if (!db) return null;
+        const list = Array.isArray(clientesList)
+            ? clientesList
+            : (JSON.parse(localStorage.getItem(CAD_KEY) || '{}').clientes || []);
+        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_config');
+        const res = await _writeChunks(colRef, 'clientes', list, 500, c => ({
+            id: c.id || '', codigo: c.codigo || '', razaoSocial: c.razaoSocial || '',
+            fantasia: c.fantasia || '', cnpjCpf: c.cnpjCpf || '',
+            cidade: c.cidade || '', telefone: c.telefone || '', email: c.email || '',
+            _source: c._source || '', _syncedAt: c._syncedAt || ''
+        }));
+        localStorage.setItem('wms_clientes_sync_at_' + _tenantId(), res.updatedAt);
+        return res;
+    }
+
+    async function hidratarClientesCloud() {
+        const db = _db();
+        if (!db) return false;
+        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_config');
+        const metaSnap = await colRef.doc('clientes_meta').get().catch(() => null);
+        if (!metaSnap || !metaSnap.exists) return false;
+        const meta = metaSnap.data() || {};
+        const cad = JSON.parse(localStorage.getItem(CAD_KEY) || '{}');
+        const local = Array.isArray(cad.clientes) ? cad.clientes : [];
+        const localAt = localStorage.getItem('wms_clientes_sync_at_' + _tenantId()) || '';
+        if (local.length > 0 && meta.updatedAt && meta.updatedAt <= localAt) return false;
+
+        const items = await _readChunks(colRef, 'clientes', meta);
+        if (!items.length && local.length > 0) return false;
+        window._wmsHydratingClientes = true;
+        try {
+            cad.clientes = items;
+            localStorage.setItem(CAD_KEY, JSON.stringify(cad));
+            localStorage.setItem('wms_clientes_sync_at_' + _tenantId(), meta.updatedAt || new Date().toISOString());
+        } finally {
+            window._wmsHydratingClientes = false;
+        }
+        console.log(`☁️ [WmsErpCatalog] ${items.length} cliente(s) hidratado(s) da nuvem.`);
+        try { window.dispatchEvent(new CustomEvent('wms:clientes-atualizados', { detail: { total: items.length } })); } catch (_) {}
+        return true;
+    }
+
+    async function hidratarNuvem() {
+        if (_hydratePromise) return _hydratePromise;
+        _hydratePromise = (async () => {
+            try {
+                await Promise.all([
+                    hidratarClientesCloud().catch(e => console.warn('[WmsErpCatalog] clientes:', e.message)),
+                    hidratarCatalogCloud().catch(e => console.warn('[WmsErpCatalog] catalogo:', e.message)),
+                    hidratarSemEnderecoCloud().catch(e => console.warn('[WmsErpCatalog] semEndereco:', e.message))
+                ]);
+            } finally {
+                _hydratePromise = null;
+            }
+        })();
+        return _hydratePromise;
+    }
+
+    // Auto-hidrata após inicialização do Firebase/Auth
+    let _initTries = 0;
+    function _autoInit() {
+        if (!_db()) {
+            if (++_initTries <= 10) setTimeout(_autoInit, 2000);
+            return;
+        }
+        hidratarNuvem();
+    }
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(_autoInit, 1800));
+        else setTimeout(_autoInit, 1800);
     }
 
     return {
         SEM_ENDERECO,
         syncProducts, count, get, list, saldoMap, findByCode, getMeta,
         listSemEndereco, carregarSaldoInicial, baixarSemEndereco, devolverSemEndereco,
-        importClients, mapProduct
+        importClients, mapProduct,
+        pushCatalogCloud, hidratarCatalogCloud,
+        pushSemEnderecoCloud, hidratarSemEnderecoCloud,
+        pushClientesCloud, hidratarClientesCloud, hidratarNuvem
     };
 })();

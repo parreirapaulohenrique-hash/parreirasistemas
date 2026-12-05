@@ -19,7 +19,25 @@ function saveCadastroData(data) {
     if (data && Array.isArray(data.filiais) && window.WmsFilial && typeof window.WmsFilial.pushFiliais === 'function') {
         window.WmsFilial.pushFiliais(data.filiais);
     }
+    // v3.21.141: espelha clientes em chunks no Firestore para todos os computadores
+    if (!window._wmsHydratingClientes && data && Array.isArray(data.clientes) && window.WmsErpCatalog && typeof window.WmsErpCatalog.pushClientesCloud === 'function') {
+        window.WmsErpCatalog.pushClientesCloud(data.clientes).catch(() => {});
+    }
 }
+
+// Re-renderiza automaticamente se a nuvem hidratar clientes ou catálogo enquanto a tela está aberta
+window.addEventListener('wms:clientes-atualizados', () => {
+    const dyn = document.getElementById('view-dynamic');
+    if (dyn && dyn.style.display !== 'none' && dyn.getAttribute('data-view') === 'cad-cliente' && typeof window.loadCadastroView === 'function') {
+        window.loadCadastroView('cad-cliente');
+    }
+});
+window.addEventListener('wms:catalogo-atualizado', () => {
+    const dyn = document.getElementById('view-dynamic');
+    if (dyn && dyn.style.display !== 'none' && dyn.getAttribute('data-view') === 'cad-prod-cadastro' && typeof window.loadCadastroView === 'function') {
+        window.loadCadastroView('cad-prod-cadastro');
+    }
+});
 
 // --- Config for each cadastro ---
 const CAD_CONFIG = {
