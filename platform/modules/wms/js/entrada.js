@@ -1,4 +1,4 @@
-﻿// WMS Entrada de Produtos - Inbound Flow
+// WMS Entrada de Produtos - Inbound Flow
 // ent-agendamento: Dock scheduling
 // ent-conferencia: Goods receiving conference
 // ent-armazenagem: Putaway assignment
@@ -20,7 +20,7 @@ window.loadEntradaView = function (viewId) {
 // HELPERS REAIS (SEM DADOS FICTÍCIOS)
 // ========================
 function _entSuffix() {
-    return window.getTenantSuffix ? window.getTenantSuffix() : '';
+    return window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
 }
 
 function getDocasMock() {
@@ -290,7 +290,7 @@ window.salvarAgendamento = function () {
 
     const agendamentos = getAgendamentosMock();
     agendamentos.push(ag);
-    localStorage.setItem('wms_agendamentos' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(agendamentos));
+    localStorage.setItem('wms_agendamentos' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(agendamentos));
 
     document.querySelector('.modal-overlay').remove();
     renderAgendamentoDoca(document.getElementById('view-dynamic'));
@@ -372,7 +372,7 @@ window.openConferenciaDetalhe = function (confId) {
     if (!conf) return;
 
     // Check Blind Mode (Contagem Cega)
-    const wmsConfig = JSON.parse(localStorage.getItem('wms_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+    const wmsConfig = JSON.parse(localStorage.getItem('wms_config' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '{}');
     const isBlind = wmsConfig.geral?.contagemCega !== false; // Default true
 
     const overlay = document.createElement('div');
@@ -474,7 +474,7 @@ window.confirmarConferencia = function (confId) {
         if (allDone) conf.status = 'CONCLUÍDA';
         else conf.status = 'EM CONFERÊNCIA';
 
-        localStorage.setItem('wms_conferencias' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(conferencias));
+        localStorage.setItem('wms_conferencias' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(conferencias));
         document.getElementById('modal-conferencia')?.remove();
         renderConferencia(document.getElementById('view-dynamic'));
     }
@@ -491,7 +491,7 @@ window.confirmarConferencia = function (confId) {
  * D   → ruas maiores, andares altos (fundo do armazém)
  */
 function _sugerirEnderecoPutaway(sku, curvaABC, tipo) {
-    const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
     const enderecos = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
     let candidatos = enderecos.filter(e => e.status === 'LIVRE');
     if (candidatos.length === 0) return [];
@@ -716,7 +716,7 @@ window.confirmarPutaway = async function(taskId) {
     const btn = document.querySelector('#modal-putaway .btn-primary');
     if (btn) { btn.disabled = true; btn.textContent = 'Processando...'; }
 
-    const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
 
     // 1. Update address status → OCUPADO in localStorage + Firestore
     try {
@@ -735,14 +735,14 @@ window.confirmarPutaway = async function(taskId) {
             await WmsStore.atualizarPutaway(taskId, { status: 'ARMAZENADO', enderecoConfirmado: enderecoId, armazenadoEm: new Date().toISOString() });
         }
         // Also update localStorage mock
-        const tasks = JSON.parse(localStorage.getItem('wms_putaway' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+        const tasks = JSON.parse(localStorage.getItem('wms_putaway' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
         const t = tasks.find(x => x.id === taskId);
-        if (t) { t.status = 'ARMAZENADO'; t.enderecoConfirmado = enderecoId; localStorage.setItem('wms_putaway' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(tasks)); }
+        if (t) { t.status = 'ARMAZENADO'; t.enderecoConfirmado = enderecoId; localStorage.setItem('wms_putaway' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(tasks)); }
     } catch(e) { console.warn('[Putaway] updateTask:', e); }
 
     // 3. Update wms_estoque
     try {
-        const tasks = JSON.parse(localStorage.getItem('wms_putaway' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+        const tasks = JSON.parse(localStorage.getItem('wms_putaway' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
         const task  = tasks.find(x => x.id === taskId);
         if (task) {
             const estoque = JSON.parse(localStorage.getItem('wms_estoque' + suf) || '[]');
@@ -755,7 +755,7 @@ window.confirmarPutaway = async function(taskId) {
 
     // 4. Register picking access for ABC curve
     try {
-        const tasks2 = JSON.parse(localStorage.getItem('wms_putaway' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+        const tasks2 = JSON.parse(localStorage.getItem('wms_putaway' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
         const t2 = tasks2.find(x => x.id === taskId);
         if (t2 && window.WmsStore) await WmsStore.registrarAcessoPicking(t2.sku);
     } catch(e) {}

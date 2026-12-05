@@ -44,7 +44,10 @@ window.WmsSync = (function () {
 
     // ─── Helper Firestore ─────────────────────────────────────────────────────
     function _db()  { return firebase.firestore(); }
-    function _col() { return _db().collection('tenants').doc(_tenantId).collection('wms_snapshots'); }
+    function _empSuf() {
+        return (window.WmsFilial && typeof window.WmsFilial.getEmpSuffix === 'function') ? window.WmsFilial.getEmpSuffix() : '';
+    }
+    function _col() { return _db().collection('tenants').doc(_tenantId).collection('wms_snapshots' + _empSuf()); }
     const _TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
     // Retorna o nome da coleção dado o key completo do localStorage (com sufixo de tenant)
@@ -184,13 +187,13 @@ window.WmsSync = (function () {
                     _tenantId = sess?.tenantId || null;
                 }
                 if (!_tenantId) { console.warn('[WmsSync] tenantId não disponível — sync desativado.'); return; }
-                _ts = window.getTenantSuffix ? window.getTenantSuffix() : `_${_tenantId}`;
+                _ts = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : `_${_tenantId}`);
 
                 _instalarInterceptor();
                 await hidratar();
                 _ativarListener();
 
-                console.log(`✅ [WmsSync] Inicializado para tenant: ${_tenantId}`);
+                console.log(`✅ [WmsSync] Inicializado para tenant: ${_tenantId}${_empSuf()}`);
             } catch(e) {
                 console.warn('[WmsSync] init falhou:', e.message);
             }

@@ -18,11 +18,14 @@ window.WmsStore = (function () {
         if (!tid) throw new Error('WmsStore: usuário não autenticado.');
         return tid;
     }
+    function _empSuf() {
+        return (window.WmsFilial && typeof window.WmsFilial.getEmpSuffix === 'function') ? window.WmsFilial.getEmpSuffix() : '';
+    }
     function _receiptsCol(tid) {
-        return _db().collection('tenants').doc(tid).collection('receipts');
+        return _db().collection('tenants').doc(tid).collection('receipts' + _empSuf());
     }
     function _putawayCol(tid) {
-        return _db().collection('tenants').doc(tid).collection('putaway');
+        return _db().collection('tenants').doc(tid).collection('putaway' + _empSuf());
     }
     const TS = () => firebase.firestore.FieldValue.serverTimestamp();
 
@@ -268,7 +271,7 @@ window.WmsStore = (function () {
     // ─── ENDEREÇOS (Estrutura Física do Armazém) ────────────────────────────────────────
 
     function _enderecosCol(tid) {
-        return _db().collection('tenants').doc(tid).collection('enderecos');
+        return _db().collection('tenants').doc(tid).collection('enderecos' + _empSuf());
     }
 
     /**
@@ -365,10 +368,13 @@ window.WmsStore = (function () {
      */
     async function sincronizarEnderecos() {
         try {
-            const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+            const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
             const key = 'wms_mock_data' + suf;
             const snap = await _enderecosCol(_tid()).get();
-            if (snap.empty) return 0;
+            if (snap.empty) {
+                if (window.locationsState) window.locationsState.gridData = [];
+                return 0;
+            }
             const addrs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             if (window.locationsState) {
                 window.locationsState.gridData = addrs;
@@ -394,7 +400,7 @@ window.WmsStore = (function () {
         try {
             const check = await _enderecosCol(_tid()).limit(1).get();
             if (!check.empty) return { status: 'skip', message: 'Firestore já tem dados.' };
-            const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+            const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
             const localAddrs = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
             if (localAddrs.length === 0) return { status: 'empty', message: 'localStorage sem endereços.' };
             const count = await salvarEnderecosBatch(localAddrs);

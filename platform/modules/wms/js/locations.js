@@ -16,7 +16,7 @@ window.locationsState = locationsState;
 
 // --- Dashboard Stats ---
 window.updateDashboardStats = function () {
-    const data = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const data = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     const el = (id) => document.getElementById(id);
     if (el('statTotal')) el('statTotal').textContent = data.length;
     if (el('statLivres')) el('statLivres').textContent = data.filter(x => x.status === 'LIVRE').length;
@@ -37,7 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 window.getEnderecamentoConfig = function () {
     try {
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
         const raw = localStorage.getItem('wms_enderecamento_config' + suf);
         if (raw) return JSON.parse(raw);
     } catch (_) {}
@@ -56,7 +56,7 @@ window.getEnderecamentoConfig = function () {
 
 window.saveEnderecamentoConfig = function (cfg) {
     try {
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
         localStorage.setItem('wms_enderecamento_config' + suf, JSON.stringify(cfg));
 
         // Também salva dentro do wms_config para redundância
@@ -360,7 +360,7 @@ window.salvarEnderecoFormModal = function () {
         if (inp) extraData[c.key] = inp.value.trim();
     });
 
-    const key = 'wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const key = 'wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')));
     let data = JSON.parse(localStorage.getItem(key) || '[]');
 
     if (editId) {
@@ -1068,7 +1068,7 @@ window.generateLocationsMassive = async function () {
         const filterType = document.querySelector('.btn-filter.active')?.getAttribute('data-type') || 'todos';
 
         let newLocs = [];
-        let existing = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+        let existing = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
         const existingIds = new Set(existing.map(l => l.id));
         let duplicates = 0;
 
@@ -1121,7 +1121,7 @@ window.generateLocationsMassive = async function () {
         }
 
         existing = [...existing, ...newLocs];
-        localStorage.setItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(existing));
+        localStorage.setItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(existing));
 
         // ☁️ Write-through: enviar novos endereços ao Firestore (assíncrono, sem bloquear UI)
         if (window.WmsStore) WmsStore.salvarEnderecosBatch(newLocs).catch(e => console.warn('[Sync]', e));
@@ -1144,7 +1144,7 @@ window.generateLocationsMassive = async function () {
 
 window.loadLocationsData = async function () {
     try {
-        const key = 'wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        const key = 'wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')));
         let data = JSON.parse(localStorage.getItem(key) || '[]');
 
         // Se localStorage vazio mas temos dados em memória, usa memória (pós-importação)
@@ -1698,7 +1698,7 @@ window.showLocationActions = function (id) {
 }
 
 window.toggleBlock = function (id) {
-    let data = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    let data = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     const loc = data.find(x => x.id === id);
     if (!loc) return;
 
@@ -1711,7 +1711,7 @@ window.toggleBlock = function (id) {
         return;
     }
 
-    localStorage.setItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(data));
+    localStorage.setItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(data));
     // ☁️ Write-through: sincronizar status do endereço no Firestore
     if (window.WmsStore) WmsStore.atualizarEndereco(loc.id, { status: loc.status }).catch(e => console.warn('[Sync]', e));
     locationsState.gridData = data;
@@ -1722,9 +1722,9 @@ window.toggleBlock = function (id) {
 window.deleteLocation = function (id) {
     if (!confirm(`Excluir endereço ${id}?`)) return;
 
-    let data = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    let data = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     data = data.filter(x => x.id !== id);
-    localStorage.setItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(data));
+    localStorage.setItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(data));
     // ☁️ Write-through: remover endereço do Firestore
     if (window.WmsStore) WmsStore.excluirEndereco(id).catch(e => console.warn('[Sync]', e));
     locationsState.gridData = data;
@@ -2094,7 +2094,7 @@ window._xlsUpdatePreview = function() {
     </table>`;
 
     const totalAll = _xlsRows.map(_xlsParseRow).filter(Boolean).length;
-    const existing = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const existing = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     const existingIds = new Set(existing.map(l => l.id));
     const newCount = _xlsRows.map(_xlsParseRow).filter(r => r && !existingIds.has(r.id)).length;
     const dupCount = totalAll - newCount;
@@ -2293,7 +2293,7 @@ window.xlsConfirmImport = function() {
 
             // ── 3. Limpar localStorage (já está no Firestore) ─────────────────
             try {
-                const key = 'wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+                const key = 'wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')));
                 localStorage.removeItem(key);
             } catch(e) { /* ignora */ }
 
@@ -2336,7 +2336,7 @@ window.zerarBaseWMS = async function() {
     document.body.style.cursor = 'wait';
     try {
         const apagados = await window.WmsStore.excluirTodosEnderecos();
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
         localStorage.removeItem('wms_mock_data' + suf);
         alert(`Base limpa com sucesso! ${apagados} endereços removidos.`);
         window.location.reload();

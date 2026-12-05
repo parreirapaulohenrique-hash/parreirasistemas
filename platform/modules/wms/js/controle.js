@@ -25,7 +25,7 @@ window.loadControleView = function (viewId) {
 // MOCK DATA
 // ========================
 function getInventariosMock() {
-    const key = 'wms_inventarios' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const key = 'wms_inventarios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')));
     let inv = JSON.parse(localStorage.getItem(key) || 'null');
     if (!Array.isArray(inv)) return [];
     const cleaned = inv.filter(i => !((i.id === 'INV-001' || i.id === 'INV-002') && Array.isArray(i.enderecos) && i.enderecos.some(e => e.sku === 'SKU-0001' || e.sku === 'SKU-0006')));
@@ -190,7 +190,7 @@ function renderInventarioCiclico(container) {
 }
 
 window.criarInventario = function () {
-    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     const addresses = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
 
     // Pick random 5 addresses or use defaults
@@ -221,7 +221,7 @@ window.criarInventario = function () {
     };
 
     inventarios.push(newInv);
-    localStorage.setItem('wms_inventarios' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(inventarios));
+    localStorage.setItem('wms_inventarios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(inventarios));
     renderInventarioCiclico(document.getElementById('view-dynamic'));
 };
 
@@ -243,7 +243,7 @@ window.salvarContagem = function (invId) {
     });
 
     if (updated) {
-        localStorage.setItem('wms_inventarios' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(inventarios));
+        localStorage.setItem('wms_inventarios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(inventarios));
         renderInventarioCiclico(document.getElementById('view-dynamic'));
     }
 };
@@ -255,7 +255,7 @@ window.finalizarInventario = function (invId) {
         inv.status = 'FINALIZADO';
 
         // FASE 9: Aplicar o saldo no mock WMS
-        const rawStock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+        const rawStock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
         const isArr = Array.isArray(rawStock);
         const addrsList = isArr ? rawStock : (rawStock.addresses || []);
 
@@ -283,10 +283,10 @@ window.finalizarInventario = function (invId) {
                 }
             }
         });
-        localStorage.setItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(isArr ? addrsList : { addresses: addrsList }));
+        localStorage.setItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(isArr ? addrsList : { addresses: addrsList }));
         window.dispatchEvent(new CustomEvent('wms-estoque-atualizado'));
 
-        localStorage.setItem('wms_inventarios' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(inventarios));
+        localStorage.setItem('wms_inventarios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(inventarios));
         renderInventarioCiclico(document.getElementById('view-dynamic'));
 
         // INTEGRAÇÃO FASE 9: Notificar ERP sobre inv. cíclico WMS
@@ -300,7 +300,7 @@ window.finalizarInventario = function (invId) {
 // 2. TRANSFERÊNCIA DE ENDEREÇO
 // ========================
 function renderTransferencia(container) {
-    const trfKey = 'wms_transferencias' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const trfKey = 'wms_transferencias' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')));
     let transferencias = JSON.parse(localStorage.getItem(trfKey) || '[]');
     // Remove dados simulados antigos (TRF-001/002 de seed) caso ainda estejam no navegador
     const cleaned = transferencias.filter(t => !(
@@ -492,7 +492,7 @@ window.salvarTransferencia = async function () {
     window.StockManager.saveData(data);
     await _trfPersistirEndereco(dest);
 
-    const transferencias = JSON.parse(localStorage.getItem('wms_transferencias' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const transferencias = JSON.parse(localStorage.getItem('wms_transferencias' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     const id = `TRF-${String(transferencias.length + 1).padStart(3, '0')}`;
     transferencias.push({
         id, sku, desc, qtd, origem: origemLabel, destino: destinoId, motivo,
@@ -500,7 +500,7 @@ window.salvarTransferencia = async function () {
     });
     window.StockManager.logTransaction('TRANSFERENCIA', sku, qtd, id, `${origemLabel} → ${destinoId} (${motivo})`, destinoId);
 
-    localStorage.setItem('wms_transferencias' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(transferencias));
+    localStorage.setItem('wms_transferencias' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(transferencias));
     renderTransferencia(document.getElementById('view-dynamic'));
 };
 
@@ -508,13 +508,13 @@ window.salvarTransferencia = async function () {
 // 3. BLOQUEIO / QUARENTENA
 // ========================
 function renderBloqueio(container) {
-    let bloqueios = JSON.parse(localStorage.getItem('wms_bloqueios' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || 'null');
+    let bloqueios = JSON.parse(localStorage.getItem('wms_bloqueios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || 'null');
     if (!bloqueios) {
         bloqueios = [
             { id: 'BLQ-001', tipo: 'ENDEREÇO', ref: '02-01-0201', desc: 'Broca HSS 8mm Bosch', motivo: 'Conferência pendente', status: 'BLOQUEADO', data: new Date().toISOString() },
             { id: 'BLQ-002', tipo: 'SKU', ref: 'SKU-0012', desc: 'Massa Corrida PVA 25kg', motivo: 'Produto vencido', status: 'QUARENTENA', data: new Date(Date.now() - 86400000).toISOString() },
         ];
-        localStorage.setItem('wms_bloqueios' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(bloqueios));
+        localStorage.setItem('wms_bloqueios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(bloqueios));
     }
 
     const ativos = bloqueios.filter(b => b.status !== 'LIBERADO');
@@ -628,23 +628,23 @@ window.salvarBloqueio = function () {
     const status = document.getElementById('blq-status').value;
     const motivo = document.getElementById('blq-motivo').value || 'Sem motivo informado';
 
-    const bloqueios = JSON.parse(localStorage.getItem('wms_bloqueios' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const bloqueios = JSON.parse(localStorage.getItem('wms_bloqueios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     bloqueios.push({
         id: `BLQ-${String(bloqueios.length + 1).padStart(3, '0')}`,
         tipo, ref, desc: `Ref. ${ref}`, motivo, status,
         data: new Date().toISOString()
     });
 
-    localStorage.setItem('wms_bloqueios' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(bloqueios));
+    localStorage.setItem('wms_bloqueios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(bloqueios));
     renderBloqueio(document.getElementById('view-dynamic'));
 };
 
 window.liberarBloqueio = function (blqId) {
-    const bloqueios = JSON.parse(localStorage.getItem('wms_bloqueios' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const bloqueios = JSON.parse(localStorage.getItem('wms_bloqueios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     const blq = bloqueios.find(b => b.id === blqId);
     if (blq) {
         blq.status = 'LIBERADO';
-        localStorage.setItem('wms_bloqueios' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(bloqueios));
+        localStorage.setItem('wms_bloqueios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(bloqueios));
         renderBloqueio(document.getElementById('view-dynamic'));
     }
 };
@@ -653,7 +653,7 @@ window.liberarBloqueio = function (blqId) {
 // 4. AJUSTE DE ESTOQUE
 // ========================
 function renderAjusteEstoque(container) {
-    const key = 'wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const key = 'wms_ajustes' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')));
     const ajustes = JSON.parse(localStorage.getItem(key) || '[]');
     const historico = Array.isArray(ajustes) ? ajustes : [];
 
@@ -704,7 +704,7 @@ window.novoAjuste = async function () {
     const endereco = (prompt('Informe o Endereço físico (ex: 01-01-0101):') || '').trim().toUpperCase();
     if (!endereco) return;
 
-    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '{}');
     const addrs = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
     const addrObj = addrs.find(a =>
         (String(a.id || '').toUpperCase() === endereco || String(a.codigo || '').toUpperCase() === endereco) &&
@@ -725,7 +725,7 @@ window.novoAjuste = async function () {
     if (qtdNova === qtdAnterior) { alert('A nova quantidade é igual ao saldo atual.'); return; }
 
     const motivo = (prompt('Motivo do ajuste (ex: Recontagem, Avaria, Quebra):', 'Recontagem') || '').trim() || 'Recontagem';
-    const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     const sess = (window.ParreiraAuth && ParreiraAuth.getSessao) ? ParreiraAuth.getSessao() : {};
 
     ajustes.unshift({
@@ -740,7 +740,7 @@ window.novoAjuste = async function () {
         data: new Date().toLocaleDateString('pt-BR'),
         status: 'pendente'
     });
-    localStorage.setItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(ajustes));
+    localStorage.setItem('wms_ajustes' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(ajustes));
     renderAjusteEstoque(document.getElementById('view-dynamic'));
 };
 
@@ -750,7 +750,7 @@ window.aprovarAjuste = async function (id) {
         return;
     }
 
-    const key = 'wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const key = 'wms_ajustes' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')));
     const ajustes = JSON.parse(localStorage.getItem(key) || '[]');
     const ajuste = ajustes.find(a => a.id === id);
 
@@ -768,7 +768,7 @@ window.aprovarAjuste = async function (id) {
         // Persiste endereço atualizado no Firestore (fonte oficial)
         if (window.WmsStore && window.WmsStore.salvarEndereco) {
             try {
-                const raw = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+                const raw = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '{}');
                 const addrs = Array.isArray(raw) ? raw : (raw.addresses || []);
                 const addrObj = addrs.find(a => String(a.id || '').toUpperCase() === String(ajuste.endereco).toUpperCase() || String(a.codigo || '').toUpperCase() === String(ajuste.endereco).toUpperCase());
                 if (addrObj) await window.WmsStore.salvarEndereco(addrObj);
@@ -804,7 +804,7 @@ window.aprovarAjuste = async function (id) {
 // 5. CONTAGEM ROTATIVA (REAL POR RUA)
 // ========================
 function renderContagemRotativa(container) {
-    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '{}');
     const addrs = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
     const byRua = new Map();
     addrs.forEach(a => {
@@ -900,7 +900,7 @@ function renderDivergencias(container) {
 // 7. RASTREABILIDADE (KARDEX)
 // ========================
 function renderRastreabilidade(container) {
-    const movs = JSON.parse(localStorage.getItem('wms_kardex' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const movs = JSON.parse(localStorage.getItem('wms_kardex' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
 
     const tipoColor = { 'ENTRADA': 'var(--success)', 'SAIDA': 'var(--wms-primary)', 'AJUSTE': 'var(--warning)', 'SISTEMA': '#6366f1' };
 
@@ -974,7 +974,7 @@ function renderRastreabilidade(container) {
 // 8. LOG DE OPERAÇÕES
 // ========================
 function renderLogOperacoes(container) {
-    const ts = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const ts = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
     const kardex = JSON.parse(localStorage.getItem('wms_kardex' + ts) || '[]');
     const syncLogs = JSON.parse(localStorage.getItem('wms_sync_log' + ts) || '[]');
     const logs = [

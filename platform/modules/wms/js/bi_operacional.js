@@ -14,14 +14,14 @@ window.renderBiOperacional = function () {
     // ============================
     // 1. CARREGAR DADOS
     // ============================
-    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
-    const receipts = JSON.parse(localStorage.getItem('wms_receipts' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
-    const ondas = JSON.parse(localStorage.getItem('wms_ondas' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
-    const waves = JSON.parse(localStorage.getItem('wms_waves' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
-    const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
+    const receipts = JSON.parse(localStorage.getItem('wms_receipts' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
+    const ondas = JSON.parse(localStorage.getItem('wms_ondas' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
+    const waves = JSON.parse(localStorage.getItem('wms_waves' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
+    const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
     const addresses = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
-    const stock = JSON.parse(localStorage.getItem('wms_stock' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
-    const estoque = JSON.parse(localStorage.getItem('wms_estoque' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const stock = JSON.parse(localStorage.getItem('wms_stock' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
+    const estoque = JSON.parse(localStorage.getItem('wms_estoque' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
 
     const hoje = new Date();
     const todayStr = hoje.toLocaleDateString('pt-BR');

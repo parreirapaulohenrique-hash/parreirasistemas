@@ -20,7 +20,7 @@ window.loadEstoqueView = function (viewId) {
 // --- Stock Manager (Persistence Layer) ---
 window.StockManager = {
     getData: function () {
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
         const raw = localStorage.getItem('wms_mock_data' + suf);
         if (!raw) return { addresses: [] };
         try {
@@ -38,14 +38,14 @@ window.StockManager = {
     },
 
     saveData: function (data) {
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
         const addrs = Array.isArray(data) ? data : (data && Array.isArray(data.addresses) ? data.addresses : []);
         localStorage.setItem('wms_mock_data' + suf, JSON.stringify(addrs));
     },
 
     // Log Transaction (Kardex Local + Firestore)
     logTransaction: function (type, sku, qty, doc, reason, endereco = '-') {
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
         const logs = JSON.parse(localStorage.getItem('wms_kardex' + suf) || '[]');
         const user = (typeof ParreiraAuth !== 'undefined' && ParreiraAuth.getSessao) ? ParreiraAuth.getSessao() : JSON.parse(localStorage.getItem('logged_user') || '{"login":"system"}');
         const id = `LOG-${Date.now()}`;
@@ -573,7 +573,7 @@ window.renderKardexView = async function (container) {
         </div>
     `;
 
-    const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
     let logs = [];
 
     // Tenta nuvem primeiro

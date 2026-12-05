@@ -1,6 +1,6 @@
 {
-  "version": "2.8.0",
+  "version": "2.9.0",
   "date": "2026-12-05",
-  "build": "20261205-1041",
-  "last_change": "Prioridade 3 WMS: removidos todos os dados simulados de Entrada (Agendamento, Conferência, Putaway), Inventário, Ajuste de Estoque, Contagem Rotativa, Kardex e Log de Operações; Ajuste de Estoque integrado com aprovação gerencial e fluxo completo MaxData (POST /adjustmentstock → /items → /conclude)"
+  "build": "20261205-1125",
+  "last_change": "Prioridade 4 WMS: Isolamento completo de estoque, endereços, recebimentos, pedidos, ondas, kardex, catálogo ERP e saldo SEM ENDEREÇO por filial (empId) — preserva 100% os dados atuais da Matriz (empId 1) e isola automaticamente a Filial 5 (Redenção) e demais filiais (_emp5) com recarga automática ao trocar Filial Ativa"
 }

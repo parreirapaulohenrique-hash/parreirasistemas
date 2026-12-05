@@ -129,6 +129,17 @@ window.WmsFilial = (function () {
         const nome = [f.codigo, f.nome].filter(Boolean).join(' - ');
         return nome ? `${nome} (empId ${f.empId})` : `empId ${f.empId} (sem cadastro)`;
     }
+    /** Retorna o empId ativo (padrão 1). */
+    function getEmpId() {
+        const f = getAtiva();
+        const n = Number(f?.empId || (_readIc().connectorConfig || {}).empId || 1);
+        return n > 0 ? n : 1;
+    }
+    /** Sufixo por filial: '' para Matriz (empId 1, preserva dados atuais) ou '_empN' para demais filiais. */
+    function getEmpSuffix() {
+        const id = getEmpId();
+        return id > 1 ? `_emp${id}` : '';
+    }
 
     /** Aplica a filial ativa localmente (sem checar perfil) — usado pelo listener/hidratação. */
     function _aplicarLocal(filialAtiva, extra = {}) {
@@ -390,7 +401,7 @@ window.WmsFilial = (function () {
     else setTimeout(init, 1500);
 
     return {
-        isGerente, getFiliais, getFiliaisErp, getAtiva, rotulo,
+        isGerente, getFiliais, getFiliaisErp, getAtiva, rotulo, getEmpId, getEmpSuffix,
         aplicar, testar, pushFiliais, hidratarFiliais, ouvir,
         renderBadge, renderPainel, painelHtml, uiTestarTodas, uiAplicar, init
     };

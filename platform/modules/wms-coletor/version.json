@@ -1,5 +1,5 @@
 {
-  "version": "3.23.4",
-  "build": 155,
-  "last_change": "2026-12-05: Inventário no Coletor corrigido para consultar wms_cadastros e WmsErpCatalog (SKU, ref. fabricante e EAN) + hidratação automática em nuvem do catálogo ERP e clientes"
+  "version": "3.23.5",
+  "build": 156,
+  "last_change": "2026-12-05: Isolamento por filial (empId) no WmsStore, WmsErpCatalog e estoque para operar Matriz (empId 1) e Filial 5 (Redenção) sem misturar saldos nem endereços"
 }

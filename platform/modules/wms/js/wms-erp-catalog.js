@@ -26,9 +26,13 @@ window.WmsErpCatalog = (function () {
     const CAD_KEY      = 'wms_cadastros';   // mesma chave usada por cadastros.js
 
     let _dbPromise = null;
+    let _lastDbKey = null;
     let _cache     = null;   // array de produtos em memória (invalidado a cada sync)
 
     // ─── Infra IndexedDB ─────────────────────────────────────────
+    function _empSuf() {
+        return (window.WmsFilial && typeof window.WmsFilial.getEmpSuffix === 'function') ? window.WmsFilial.getEmpSuffix() : '';
+    }
     function _suffix() {
         if (window.getTenantSuffix && window.getTenantSuffix()) return window.getTenantSuffix();
         try {
@@ -40,10 +44,13 @@ window.WmsErpCatalog = (function () {
     }
 
     function _open() {
-        if (_dbPromise) return _dbPromise;
+        const dbKey = 'wms_erp_catalog' + _suffix() + _empSuf();
+        if (_dbPromise && _lastDbKey === dbKey) return _dbPromise;
+        _lastDbKey = dbKey;
+        _cache = null;
         _dbPromise = new Promise((resolve, reject) => {
             if (!('indexedDB' in window)) { reject(new Error('IndexedDB indisponível neste navegador.')); return; }
-            const req = indexedDB.open('wms_erp_catalog' + _suffix(), DB_VERSION);
+            const req = indexedDB.open(dbKey, DB_VERSION);
             req.onupgradeneeded = () => {
                 const db = req.result;
                 if (!db.objectStoreNames.contains(ST_PROD)) {
@@ -444,7 +451,7 @@ window.WmsErpCatalog = (function () {
         const prods = await _produtos();
         if (!prods.length) return null;
         log('info', `☁️ Publicando ${prods.length.toLocaleString('pt-BR')} produtos na nuvem para todos os dispositivos...`);
-        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_catalog_chunks');
+        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_catalog_chunks' + _empSuf());
         const res = await _writeChunks(colRef, '', prods, 1200, (p) => {
             const copy = { ...p };
             delete copy._busca; // reconstruído localmente ao hidratar (economiza ~35% do doc)
@@ -457,7 +464,7 @@ window.WmsErpCatalog = (function () {
     async function hidratarCatalogCloud() {
         const db = _db();
         if (!db) return false;
-        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_catalog_chunks');
+        const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_catalog_chunks' + _empSuf());
         const metaSnap = await colRef.doc('meta').get().catch(() => null);
         if (!metaSnap || !metaSnap.exists) return false;
         const meta = metaSnap.data() || {};
@@ -492,21 +499,22 @@ window.WmsErpCatalog = (function () {
         if (!db) return null;
         const list = await listSemEndereco();
         const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_config');
-        return _writeChunks(colRef, 'sem_endereco', list, 1500, x => x);
+        return _writeChunks(colRef, 'sem_endereco' + _empSuf(), list, 1500, x => x);
     }
 
     async function hidratarSemEnderecoCloud() {
         const db = _db();
         if (!db) return false;
         const colRef = db.collection('tenants').doc(_tenantId()).collection('wms_config');
-        const metaSnap = await colRef.doc('sem_endereco_meta').get().catch(() => null);
+        const semPrefix = 'sem_endereco' + _empSuf();
+        const metaSnap = await colRef.doc(semPrefix + '_meta').get().catch(() => null);
         if (!metaSnap || !metaSnap.exists) return false;
         const meta = metaSnap.data() || {};
         const local = await listSemEndereco().catch(() => []);
         const localMeta = await getMeta('semEndCloud').catch(() => null);
         if (local.length > 0 && localMeta?.at && meta.updatedAt && meta.updatedAt <= localMeta.at) return false;
 
-        const items = await _readChunks(colRef, 'sem_endereco', meta);
+        const items = await _readChunks(colRef, semPrefix, meta);
         const idb = await _open();
         const tx = idb.transaction(ST_SEM, 'readwrite');
         const st = tx.objectStore(ST_SEM);

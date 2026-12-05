@@ -19,6 +19,15 @@ window.getTenantSuffix = function () {
     } catch (e) { return '_centralpecas'; }
 };
 
+// Sufixo operacional por filial: Matriz (empId 1) mantém '_centralpecas'; demais filiais usam '_centralpecas_emp5', etc.
+window.getBranchSuffix = function () {
+    const base = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const empSuf = (window.WmsFilial && typeof window.WmsFilial.getEmpSuffix === 'function')
+        ? window.WmsFilial.getEmpSuffix()
+        : '';
+    return base + empSuf;
+};
+
 // --- Submenu Toggle e SwitchView definidos ANTES do DOMContentLoaded ---
 // Garante disponibilidade mesmo que haja erro em codigo posterior
 window.toggleSubmenu = function (id) {
@@ -293,7 +302,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         }
                         // Tenta salvar local, se não der, segue o jogo (usa a memória apenas)
                         try {
-                            const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+                            const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
                             localStorage.setItem('wms_mock_data' + suf, JSON.stringify(addrs));
                         } catch(qe) {}
                         
@@ -315,6 +324,37 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         })();
     }
+
+    // Prioridade 4: ao trocar a filial ativa (gerencial), recarrega endereços, snapshots e catálogo da filial
+    window.addEventListener('wms-filial-changed', async () => {
+        try {
+            if (window.wmsEnderecosSyncUnsubscribe) {
+                try { window.wmsEnderecosSyncUnsubscribe(); } catch (_) {}
+                window.wmsEnderecosSyncUnsubscribe = null;
+            }
+            if (window.locationsState) window.locationsState.gridData = [];
+            if (window.WmsStore) {
+                await window.WmsStore.sincronizarEnderecos();
+                window.wmsEnderecosSyncUnsubscribe = window.WmsStore.ouvirEnderecos(addrs => {
+                    if (!Array.isArray(addrs) || addrs.length === 0) return;
+                    if (window.locationsState) window.locationsState.gridData = addrs;
+                    try {
+                        const suf = window.getBranchSuffix ? window.getBranchSuffix() : '';
+                        localStorage.setItem('wms_mock_data' + suf, JSON.stringify(addrs));
+                    } catch (_) {}
+                });
+            }
+            if (window.WmsSync && typeof window.WmsSync.init === 'function') {
+                await window.WmsSync.init();
+            }
+            if (window.WmsErpCatalog && typeof window.WmsErpCatalog.hidratarNuvem === 'function') {
+                await window.WmsErpCatalog.hidratarNuvem();
+            }
+            console.log(`🏢 [WMS] Bases recarregadas para filial empId=${window.WmsFilial?.getEmpId?.() || 1}`);
+        } catch (e) {
+            console.warn('[WMS] Recarga pós-troca de filial:', e.message);
+        }
+    });
 
     // switchView('dashboard') ja foi chamado no inicio do DOMContentLoaded
 });
