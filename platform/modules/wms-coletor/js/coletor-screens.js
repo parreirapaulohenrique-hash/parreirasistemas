@@ -268,7 +268,7 @@ function _recTratarResultado(res) {
 window.recRecusarNF = function () {
     const motivo = prompt('Motivo da recusa (ex: NF não esperada, fornecedor errado):');
     if (!motivo) return;
-    const key = 'wms_recusas' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const key = 'wms_recusas' + ((window.getBranchSuffix ? window.getBranchSuffix() : window.getTenantSuffix ? window.getTenantSuffix() : ''));
     const lista = JSON.parse(localStorage.getItem(key) || '[]');
     lista.unshift({ motivo, registradoEm: new Date().toISOString() });
     localStorage.setItem(key, JSON.stringify(lista));

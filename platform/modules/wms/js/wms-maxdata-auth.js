@@ -161,5 +161,16 @@ window.WmsMaxdataAuth = (function () {
         return resp;
     }
 
-    return { cfg, buildUrl, getToken, invalidate, fetch: request };
+    /** Lista usuários cadastrados no MaxData (GET /v2/users) para importação e vínculo de conferidorId. */
+    async function fetchUsers() {
+        const resp = await request(buildUrl('users', { limit: 200 }), {
+            method: 'GET',
+            signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined
+        });
+        if (!resp.ok) throw new Error(`GET /users: HTTP ${resp.status}`);
+        const data = await resp.json();
+        return Array.isArray(data) ? data : (data.docs || data.data || data.results || []);
+    }
+
+    return { cfg, buildUrl, getToken, invalidate, fetch: request, fetchUsers };
 })();

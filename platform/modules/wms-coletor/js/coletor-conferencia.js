@@ -564,7 +564,7 @@ async function _gerarPutaway(r) {
     const cfgPut = cfgRaw.putaway || { modo: 'PICKING_DIRETO', tipoEnderec: 'FLUTUANTE' };
     const setores = cfgPut.setores || { A: 'PICK-A', B: 'PICK-B', C: 'PULMAO', D: 'FUNDO' };
     const efCfg = cfgRaw.enderecoFixo || {};
-    const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
 
     // Sugestão de endereço real pela curva ABC (lê wms_mock_data em cache)
     function _sugerirEndRealPut(curvaABC, tipo) {

@@ -1,5 +1,5 @@
 {
-  "version": "3.23.5",
-  "build": 156,
-  "last_change": "2026-12-05: Isolamento por filial (empId) no WmsStore, WmsErpCatalog e estoque para operar Matriz (empId 1) e Filial 5 (Redenção) sem misturar saldos nem endereços"
+  "version": "3.23.6",
+  "build": 157,
+  "last_change": "2026-12-07: Isolamento por filial (getBranchSuffix) no Coletor + conferidorId automático vinculado ao usuário importado do MaxData"
 }

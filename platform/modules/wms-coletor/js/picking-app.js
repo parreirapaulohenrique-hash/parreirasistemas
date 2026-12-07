@@ -15,7 +15,7 @@ window.PickingApp = {
     },
 
     _getTenantSuffix: function () {
-        return window.getTenantSuffix ? window.getTenantSuffix() : '';
+        return window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
     },
 
     /**

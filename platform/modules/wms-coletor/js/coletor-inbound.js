@@ -800,7 +800,7 @@ window.initConfigScreen = function(container) {
         if (window.saveWmsConfig) {
             window.saveWmsConfig(cfg);
         } else {
-            const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+            const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
             localStorage.setItem('wms_config' + suf, JSON.stringify(cfg));
             localStorage.setItem('wms_config', JSON.stringify(cfg));
         }

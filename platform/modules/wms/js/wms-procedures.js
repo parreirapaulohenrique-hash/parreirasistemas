@@ -680,7 +680,21 @@
      */
     async function _maxdataMarcarConferida(entryId, conferidorId) {
         if (!entryId) throw new Error('NF sem ID de entrada do MaxData — não é possível marcá-la como conferida.');
-        const confId = Number(conferidorId || _maxdataCfg().conferidorId || 0);
+        let confId = Number(conferidorId || 0);
+        if (!confId) {
+            try {
+                const sess = (window.ParreiraAuth && ParreiraAuth.getSessao) ? ParreiraAuth.getSessao() : JSON.parse(localStorage.getItem('logged_user') || 'null');
+                confId = Number(sess?.maxdataId || 0);
+                if (!confId && sess) {
+                    const tid = String(sess.tenantId || 'centralpecas').replace('_hml', '');
+                    const list = JSON.parse(localStorage.getItem('wms_maxdata_users_' + tid) || '[]');
+                    const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+                    const hit = list.find(u => (sess.login && norm(u.login) === norm(sess.login)) || (sess.nome && norm(u.nome) === norm(sess.nome)));
+                    if (hit) confId = Number(hit.id || 0);
+                }
+            } catch (_) {}
+        }
+        if (!confId) confId = Number(_maxdataCfg().conferidorId || 0);
         const resp = await _maxdataFetch(_maxdataBuildUrl(`entry/${encodeURIComponent(entryId)}/markaschecked`), {
             method: 'PUT',
             body:   JSON.stringify({ conferidorId: confId, pendente: false }),

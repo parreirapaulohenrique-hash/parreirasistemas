@@ -23,10 +23,16 @@ window.WmsUsuarios = (function () {
                             ${sessao.tenantNome} — Gerenciamento de acessos
                         </p>
                     </div>
-                    <button class="btn btn-primary" onclick="WmsUsuarios.abrirModalNovo()">
-                        <span class="material-icons-round" style="font-size:1rem;">person_add</span>
-                        Novo Usuário
-                    </button>
+                    <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+                        <button id="btn-import-users-maxdata" class="btn btn-secondary" onclick="WmsUsuarios.importarMaxdata()">
+                            <span class="material-icons-round" style="font-size:1rem;">sync</span>
+                            Importar do MaxData
+                        </button>
+                        <button class="btn btn-primary" onclick="WmsUsuarios.abrirModalNovo()">
+                            <span class="material-icons-round" style="font-size:1rem;">person_add</span>
+                            Novo Usuário
+                        </button>
+                    </div>
                 </div>
                 <div class="card-body">
                     <div id="wms-usuarios-tabela">
@@ -77,6 +83,10 @@ window.WmsUsuarios = (function () {
                             <input type="password" id="mu-pin" class="form-control" maxlength="6" placeholder="Ex: 1234"
                                 inputmode="numeric" pattern="[0-9]*">
                         </div>
+                        <div>
+                            <label class="form-label">ID MaxData (Conferente) <span style="font-size:.75rem;color:var(--text-secondary);">(preenchido ao importar do MaxData)</span></label>
+                            <input type="number" id="mu-maxdata-id" class="form-control" placeholder="Ex: 12 — opcional">
+                        </div>
                         <div id="mu-ativo-grupo" style="display:flex;align-items:center;gap:.5rem;">
                             <input type="checkbox" id="mu-ativo" checked style="width:16px;height:16px;">
                             <label for="mu-ativo" style="margin:0;cursor:pointer;">Usuário ativo</label>
@@ -120,6 +130,7 @@ window.WmsUsuarios = (function () {
                     <thead>
                         <tr>
                             <th>Nome</th>
+                            <th>ID MaxData</th>
                             <th>Perfil</th>
                             <th>PIN Coletor</th>
                             <th>Status</th>
@@ -130,6 +141,7 @@ window.WmsUsuarios = (function () {
                         ${usuarios.map(u => `
                         <tr>
                             <td><strong>${u.nome}</strong></td>
+                            <td style="font-family:monospace;font-size:.82rem;">${u.maxdataId ? `<span style="background:rgba(16,185,129,.12);color:#10b981;padding:2px 6px;border-radius:4px;font-weight:700;">#${u.maxdataId}</span>` : '—'}</td>
                             <td>
                                 <span style="background:${roleBadge[u.role] || '#888'}22;color:${roleBadge[u.role] || '#888'};
                                     padding:.2rem .55rem;border-radius:4px;font-size:.75rem;font-weight:600;">
@@ -176,6 +188,7 @@ window.WmsUsuarios = (function () {
         document.getElementById('mu-senha').value = '';
         document.getElementById('mu-role').value = 'operator';
         document.getElementById('mu-pin').value = '';
+        document.getElementById('mu-maxdata-id').value = '';
         document.getElementById('mu-ativo').checked = true;
         document.getElementById('mu-senha-grupo').style.display = 'block';
         document.getElementById('mu-ativo-grupo').style.display = 'none';
@@ -194,6 +207,7 @@ window.WmsUsuarios = (function () {
         document.getElementById('mu-login-grupo').style.display = 'block';
         document.getElementById('mu-role').value = u.role;
         document.getElementById('mu-pin').value = u.pin || '';
+        document.getElementById('mu-maxdata-id').value = u.maxdataId || '';
         document.getElementById('mu-ativo').checked = u.ativo;
         document.getElementById('mu-senha-grupo').style.display = 'none';
         document.getElementById('mu-ativo-grupo').style.display = 'flex';
@@ -225,6 +239,7 @@ window.WmsUsuarios = (function () {
         const senha = document.getElementById('mu-senha').value;
         const role  = document.getElementById('mu-role').value;
         const pin   = document.getElementById('mu-pin').value.trim();
+        const maxdataId = Number(document.getElementById('mu-maxdata-id')?.value || 0) || null;
         const ativo = document.getElementById('mu-ativo').checked;
 
         const erroEl = document.getElementById('mu-erro');
@@ -248,9 +263,12 @@ window.WmsUsuarios = (function () {
             if (!uid) {
                 // CRIAR
                 await ParreiraAuth.criarUsuario(tenantId, { nome, login, senha, role, pin });
+                if (maxdataId) {
+                    await ParreiraAuth.atualizarUsuario(tenantId, login.toLowerCase(), { maxdataId });
+                }
             } else {
                 // ATUALIZAR
-                await ParreiraAuth.atualizarUsuario(tenantId, uid, { nome, role, pin, ativo });
+                await ParreiraAuth.atualizarUsuario(tenantId, uid, { nome, role, pin, ativo, ...(maxdataId ? { maxdataId } : {}) });
             }
 
             fecharModal();
@@ -277,5 +295,69 @@ window.WmsUsuarios = (function () {
         await _carregarTabela(tenantId);
     }
 
-    return { renderView, abrirModalNovo, abrirModalEditar, fecharModal, salvar, desativar, reativar, _autoLogin };
+    /** Importa usuários do MaxData (GET /v2/users) preservando o mesmo ID numérico (maxdataId). */
+    async function importarMaxdata() {
+        const btn = document.getElementById('btn-import-users-maxdata');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="material-icons-round" style="font-size:1rem;animation:spin 1s linear infinite;">sync</span> Importando...'; }
+        try {
+            if (!window.WmsMaxdataAuth || typeof window.WmsMaxdataAuth.fetchUsers !== 'function') {
+                throw new Error('Integração MaxData não carregada.');
+            }
+            const tenantId = ParreiraAuth.getTenantId();
+            const [erpUsers, atuais] = await Promise.all([
+                window.WmsMaxdataAuth.fetchUsers(),
+                ParreiraAuth.listarUsuarios(tenantId)
+            ]);
+            if (!erpUsers.length) { alert('Nenhum usuário retornado pelo MaxData.'); return; }
+
+            const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+            const mapByLogin = new Map(atuais.map(u => [String(u.login || u.id).toLowerCase(), u]));
+            const mapByNome  = new Map(atuais.map(u => [norm(u.nome), u]));
+            let novos = 0, atualizados = 0;
+
+            for (const eu of erpUsers) {
+                const maxId = Number(eu.id || eu.codigo || 0);
+                if (!maxId) continue;
+                const nome = String(eu.nome || eu.name || eu.usuario || `Usuário ${maxId}`).trim();
+                const rawLogin = String(eu.login || eu.usuario || '').toLowerCase().replace(/[^a-z0-9._]/g, '');
+                const login = rawLogin || norm(nome).replace(/\s+/g, '.').replace(/[^a-z0-9.]/g, '') || `user.${maxId}`;
+
+                const existente = mapByLogin.get(login) || mapByNome.get(norm(nome));
+                if (existente) {
+                    const key = existente.id || existente.login || existente.uid;
+                    if (Number(existente.maxdataId || 0) !== maxId) {
+                        await ParreiraAuth.atualizarUsuario(tenantId, key, { maxdataId: maxId });
+                        atualizados++;
+                    }
+                } else {
+                    const ativo = !(eu.desativado === true || eu.ativo === false);
+                    if (!ativo) continue;
+                    await ParreiraAuth.criarUsuario(tenantId, {
+                        nome,
+                        login,
+                        senha: `max${maxId}123`,
+                        role: 'operator',
+                        pin: String(maxId).padStart(4, '0').slice(-4)
+                    });
+                    await ParreiraAuth.atualizarUsuario(tenantId, login, { maxdataId: maxId });
+                    novos++;
+                }
+            }
+
+            // Salva mapa rápido para lookup de conferidorId no Coletor/WMS
+            localStorage.setItem('wms_maxdata_users_' + tenantId, JSON.stringify(
+                erpUsers.map(u => ({ id: Number(u.id || u.codigo || 0), nome: u.nome || u.name || u.usuario || '', login: u.login || u.usuario || '' })).filter(u => u.id > 0)
+            ));
+
+            await _carregarTabela(tenantId);
+            alert(`✅ Usuários MaxData sincronizados!\n• ${novos} novo(s) importado(s) (senha inicial: max<ID>123 / PIN: <ID>)\n• ${atualizados} existente(s) vinculado(s) ao ID do MaxData`);
+        } catch (e) {
+            alert('❌ Erro ao importar usuários do MaxData: ' + e.message);
+        } finally {
+            if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+        }
+    }
+
+    return { renderView, abrirModalNovo, abrirModalEditar, fecharModal, salvar, desativar, reativar, importarMaxdata, _autoLogin };
 })();

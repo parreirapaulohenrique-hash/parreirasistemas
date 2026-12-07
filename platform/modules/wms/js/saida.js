@@ -1095,12 +1095,52 @@ window.liberarExpedicao = function (expId) {
         localStorage.setItem('erp_vendas' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(erpOrders));
     }
 
+    // Ponte WMS Expedição → Despacho Logístico (dispatches_db no Firestore)
+    let dispatchSyncedCount = 0;
+    try {
+        const tid = window.ParreiraAuth?.getTenantId?.() || JSON.parse(sessionStorage.getItem('parreira_session') || '{}')?.tenantId;
+        if (tid && typeof firebase !== 'undefined' && firebase.firestore && carga && carga.ondas) {
+            const db = firebase.firestore();
+            const allPed = getPedidosMock();
+            const allVols = JSON.parse(localStorage.getItem('wms_volumes' + _wmsSuffix()) || '[]');
+            const nfTargets = [];
+            carga.ondas.forEach(ondaId => {
+                const onda = ondas.find(o => o.id === ondaId);
+                if (!onda || !onda.pedidos) return;
+                const ondaVols = allVols.filter(v => v.onda === ondaId).length;
+                onda.pedidos.forEach(pid => {
+                    const erpOrder = erpOrders.find(eo => String(eo.id) === String(pid) || String(eo.numero) === String(pid));
+                    const ped = allPed.find(p => String(p.id) === String(pid));
+                    const nfNum = String(erpOrder?.numeroNf || ped?.numeroNf || '').trim();
+                    if (nfNum) nfTargets.push({ nf: nfNum, vols: ondaVols });
+                });
+            });
+            for (const tgt of nfTargets) {
+                const snap = await db.collection('tenants').doc(tid).collection('dispatches_db')
+                    .where('nf', '==', tgt.nf).limit(5).get().catch(() => null);
+                if (snap && !snap.empty) {
+                    await Promise.all(snap.docs.map(d => d.ref.set({
+                        wmsExpedicaoId: expId,
+                        wmsStatus: 'EXPEDIDO',
+                        wmsLiberadoEm: new Date().toISOString(),
+                        wmsMotorista: exp.motorista || '',
+                        wmsPlaca: exp.placa || '',
+                        ...(tgt.vols > 0 ? { wmsVolumes: tgt.vols } : {})
+                    }, { merge: true })));
+                    dispatchSyncedCount += snap.size;
+                }
+            }
+        }
+    } catch (bridgeErr) {
+        console.warn('[Saida→Dispatch] Ponte Firestore:', bridgeErr.message);
+    }
+
     // Integration Hook
     if (window.WmsIntegration) {
         window.WmsIntegration.push('shipments', exp);
     }
 
-    alert(`✅ Expedição ${expId} liberada!\nVeículo autorizado para saída.`);
+    alert(`✅ Expedição ${expId} liberada!\nVeículo autorizado para saída.${dispatchSyncedCount > 0 ? `\n🚚 ${dispatchSyncedCount} NF(s) atualizada(s) no Despacho Logístico.` : ''}`);
     renderExpedicao(document.getElementById('view-dynamic'));
 };
 

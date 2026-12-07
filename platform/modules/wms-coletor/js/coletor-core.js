@@ -7,6 +7,14 @@ window.getTenantSuffix = function () {
     } catch (e) { return '_centralpecas'; }
 };
 
+window.getBranchSuffix = function () {
+    const base = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const empSuf = (window.WmsFilial && typeof window.WmsFilial.getEmpSuffix === 'function')
+        ? window.WmsFilial.getEmpSuffix()
+        : '';
+    return base + empSuf;
+};
+
 window.getWmsConfig = function () {
     try {
         const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
@@ -405,7 +413,7 @@ document.addEventListener('keydown', (e) => {
 
 // ===== Home Stats =====
 function updateHomeStats() {
-    const rawLocs = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const rawLocs = JSON.parse(localStorage.getItem('wms_mock_data' + ((window.getBranchSuffix ? window.getBranchSuffix() : window.getTenantSuffix ? window.getTenantSuffix() : ''))) || '[]');
     const locations = Array.isArray(rawLocs) ? rawLocs : (rawLocs.addresses || []);
 
     const el = (id) => document.getElementById(id);
@@ -462,7 +470,7 @@ function updateHomeStats() {
 // ===== Shared Data Helpers =====
 window.wmsData = {
     getLocations: () => {
-        const raw = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+        const raw = JSON.parse(localStorage.getItem('wms_mock_data' + ((window.getBranchSuffix ? window.getBranchSuffix() : window.getTenantSuffix ? window.getTenantSuffix() : ''))) || '[]');
         return Array.isArray(raw) ? raw : (raw.addresses || []);
     },
     saveLocations: (data) => {

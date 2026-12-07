@@ -1,6 +1,6 @@
 {
-  "version": "2.9.0",
-  "date": "2026-12-05",
-  "build": "20261205-1125",
-  "last_change": "Prioridade 4 WMS: Isolamento completo de estoque, endereços, recebimentos, pedidos, ondas, kardex, catálogo ERP e saldo SEM ENDEREÇO por filial (empId) — preserva 100% os dados atuais da Matriz (empId 1) e isola automaticamente a Filial 5 (Redenção) e demais filiais (_emp5) com recarga automática ao trocar Filial Ativa"
+  "version": "2.10.0",
+  "date": "2026-12-07",
+  "build": "20261207-1750",
+  "last_change": "Ponte WMS Expedição → Despacho Logístico (dispatches_db), importação de usuários/conferentes do MaxData (GET /v2/users) preservando o mesmo ID numérico como conferidorId na baixa de NF (markaschecked), e isolamento por filial (getBranchSuffix) no Coletor"
 }

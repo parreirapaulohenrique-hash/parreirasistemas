@@ -15,7 +15,7 @@
 
 function _getWmsConfigLocal() {
     if (window.getWmsConfig) return window.getWmsConfig();
-    const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
     const raw = (suf && localStorage.getItem('wms_config' + suf)) || localStorage.getItem('wms_config');
     return raw ? JSON.parse(raw) : {};
 }
@@ -36,7 +36,7 @@ function _curvaCor(curva) {
 
 /** Sugestão de endereço real usando cache wms_mock_data + curva ABC */
 function _sugerirEndResolvidoColetor(curva, tipo) {
-    const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
     const enderecos = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
     let cands = enderecos.filter(e => e.status === 'LIVRE');
     if (cands.length === 0) return null;
@@ -328,7 +328,7 @@ window.put_confirmarEndereco = async function(taskId, sku) {
     try {
         const sessao = window.ParreiraAuth?.getSessao?.() || {};
         const fim    = new Date().toISOString();
-        const suf    = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf    = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
 
         // 1. Atualiza task no Firestore
         await WmsStore.atualizarPutaway(taskId, {
