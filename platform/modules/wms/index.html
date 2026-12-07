@@ -643,7 +643,8 @@
                 if (el) {
                     el.innerHTML = `v${v.version} &bull; ${v.date.split('-').reverse().join('/')}`;
                     el.title = `Build: ${v.build}\n${v.last_change}`;
-                })
+                }
+            })
             .catch(e => console.error('Erro ao carregar versão:', e));
     </script>
 </body>
