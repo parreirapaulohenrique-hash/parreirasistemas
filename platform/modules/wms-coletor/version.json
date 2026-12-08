@@ -1,5 +1,5 @@
 {
-  "version": "3.23.13",
-  "build": 164,
-  "last_change": "2026-12-08: Fix tela Config do Coletor sobrescrita por coletor-inbound.js — restaura Perfil, Filial, Versão, Parâmetros (Supervisor) e botão Sair do Sistema"
+  "version": "3.23.14",
+  "build": 165,
+  "last_change": "2026-12-08: Exibe corretamente a filial ativa via WmsFilial.getAtiva() no card de usuário da tela Config do Coletor"
 }

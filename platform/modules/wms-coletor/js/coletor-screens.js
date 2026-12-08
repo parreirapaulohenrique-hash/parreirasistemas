@@ -12,11 +12,11 @@
 // Modo avulso: liberado via PIN de supervisor configurável
 
 // ─── Estado ──────────────────────────────────────────────────────────────────
-window._recNFDados        = null;   // NF normalizada (do ERP ou manual)
-window._recEmpresa        = null;   // empresa destinatária selecionada
-window._recIsAvulsa       = false;  // true = entrada avulsa (sem NF no ERP)
-window._recFotosBuffer    = [];     // fotos base64 de avaria
-window._recPinBuffer      = '';     // buffer do teclado PIN
+window._recNFDados = null;   // NF normalizada (do ERP ou manual)
+window._recEmpresa = null;   // empresa destinatária selecionada
+window._recIsAvulsa = false;  // true = entrada avulsa (sem NF no ERP)
+window._recFotosBuffer = [];     // fotos base64 de avaria
+window._recPinBuffer = '';     // buffer do teclado PIN
 
 // ─── Handler de scan global ───────────────────────────────────────────────────
 // Chamado pelo coletor-core ao bipar qualquer código na tela de recebimento
@@ -33,9 +33,9 @@ window.handleScanRecebimento = function (code) {
 
 // ─── ETAPA 1: SCANNER NF-e ────────────────────────────────────────────────────
 function initRecebimentoScreen(container) {
-    window._recNFDados     = null;
-    window._recEmpresa     = null;
-    window._recIsAvulsa    = false;
+    window._recNFDados = null;
+    window._recEmpresa = null;
+    window._recIsAvulsa = false;
     window._recFotosBuffer = [];
 
     container.innerHTML = `
@@ -135,11 +135,11 @@ function initRecebimentoScreen(container) {
                     font-family:monospace;text-align:center;min-height:2.5rem;margin-bottom:1rem;
                     color:var(--primary);"></div>
                 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;max-width:200px;margin:0 auto .75rem;">
-                    ${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(n => `
+                    ${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(n => `
                         <button onclick="recPinTecla('${n}')"
                             style="padding:.8rem;border:1px solid var(--border);border-radius:8px;
                             background:var(--bg-input);color:var(--text-primary);font-size:1.1rem;
-                            cursor:pointer;font-weight:600;${n===''?'visibility:hidden;':''}">
+                            cursor:pointer;font-weight:600;${n === '' ? 'visibility:hidden;' : ''}">
                             ${n}
                         </button>`).join('')}
                 </div>
@@ -178,10 +178,10 @@ function initRecebimentoScreen(container) {
 
 // ─── TABS ─────────────────────────────────────────────────────────────────────
 window.recSwitchTab = function (tab) {
-    document.getElementById('rec-tab-chave').style.display  = tab === 'chave'  ? 'block' : 'none';
+    document.getElementById('rec-tab-chave').style.display = tab === 'chave' ? 'block' : 'none';
     document.getElementById('rec-tab-numero').style.display = tab === 'numero' ? 'block' : 'none';
-    document.getElementById('rtab-chave').style.cssText  = `flex:1;padding:.6rem;border:none;background:none;font-size:.8rem;cursor:pointer;font-weight:${tab==='chave'?'700':'400'};color:${tab==='chave'?'var(--primary)':'var(--text-secondary)'};border-bottom:${tab==='chave'?'2px solid var(--primary)':'none'};`;
-    document.getElementById('rtab-numero').style.cssText = `flex:1;padding:.6rem;border:none;background:none;font-size:.8rem;cursor:pointer;font-weight:${tab==='numero'?'700':'400'};color:${tab==='numero'?'var(--primary)':'var(--text-secondary)'};border-bottom:${tab==='numero'?'2px solid var(--primary)':'none'};`;
+    document.getElementById('rtab-chave').style.cssText = `flex:1;padding:.6rem;border:none;background:none;font-size:.8rem;cursor:pointer;font-weight:${tab === 'chave' ? '700' : '400'};color:${tab === 'chave' ? 'var(--primary)' : 'var(--text-secondary)'};border-bottom:${tab === 'chave' ? '2px solid var(--primary)' : 'none'};`;
+    document.getElementById('rtab-numero').style.cssText = `flex:1;padding:.6rem;border:none;background:none;font-size:.8rem;cursor:pointer;font-weight:${tab === 'numero' ? '700' : '400'};color:${tab === 'numero' ? 'var(--primary)' : 'var(--text-secondary)'};border-bottom:${tab === 'numero' ? '2px solid var(--primary)' : 'none'};`;
 };
 
 window.recMascaraChave = function (el) {
@@ -238,8 +238,8 @@ function _recTratarResultado(res) {
             // Multi-CNPJ: mostra modal de seleção
             _recAbrirCnpjModal(res.nf, res.empresas);
         } else {
-            window._recNFDados  = res.nf;
-            window._recEmpresa  = res.empresa;
+            window._recNFDados = res.nf;
+            window._recEmpresa = res.empresa;
             window._recIsAvulsa = false;
             Feedback.beep('success'); Feedback.flash('success');
             _recAbrirConferencia();
@@ -294,8 +294,8 @@ window.recFecharCnpj = function () {
 
 window.recSelecionarEmpresa = function (idx) {
     const { nf, empresas } = window._recMultiCnpj;
-    window._recNFDados  = nf;
-    window._recEmpresa  = empresas[idx];
+    window._recNFDados = nf;
+    window._recEmpresa = empresas[idx];
     window._recIsAvulsa = false;
     recFecharCnpj();
     _recAbrirConferencia();
@@ -329,8 +329,8 @@ window.recValidarPin = async function () {
     const ok = await WmsProcedures.proc_validar_pin_supervisor(window._recPinBuffer);
     if (ok.valid) {
         recFecharPin();
-        window._recNFDados  = null;
-        window._recEmpresa  = null;
+        window._recNFDados = null;
+        window._recEmpresa = null;
         window._recIsAvulsa = true;
         _recAbrirConferencia();
         _recFeedback('warning', '⚠️ Entrada Avulsa autorizada via PIN. Preencha os dados.');
@@ -344,9 +344,9 @@ window.recValidarPin = async function () {
 
 // ─── ETAPA 2: CARD DE CONFERÊNCIA FÍSICA ────────────────────────────────────
 function _recAbrirConferencia() {
-    const nf      = window._recNFDados;
-    const emp     = window._recEmpresa;
-    const avulsa  = window._recIsAvulsa;
+    const nf = window._recNFDados;
+    const emp = window._recEmpresa;
+    const avulsa = window._recIsAvulsa;
     const container = document.getElementById('screen-recebimento');
     window._recFotosBuffer = [];
 
@@ -517,8 +517,8 @@ function _recAbrirConferencia() {
 
 function _recDocasOptions() {
     const wmsConfig = window.getWmsConfig ? window.getWmsConfig() : JSON.parse(localStorage.getItem('wms_config') || '{}');
-    const docas = wmsConfig.docas || ['DOCA-01','DOCA-02','DOCA-03'];
-    return docas.map(d => `<option value="${d}">${d.replace('-',' ')}</option>`).join('');
+    const docas = wmsConfig.docas || ['DOCA-01', 'DOCA-02', 'DOCA-03'];
+    return docas.map(d => `<option value="${d}">${d.replace('-', ' ')}</option>`).join('');
 }
 
 // ─── DIVERGÊNCIA UI ───────────────────────────────────────────────────────────
@@ -529,7 +529,7 @@ window.recToggleDivergencia = function () {
 };
 
 window.recAtualizarDivergencia = function () {
-    const volNF  = parseInt(document.getElementById('rconf-vol-nf')?.value) || 0;
+    const volNF = parseInt(document.getElementById('rconf-vol-nf')?.value) || 0;
     const volFis = parseInt(document.getElementById('rconf-vol-fis')?.value) || 0;
     const alerta = document.getElementById('rconf-alerta-vol');
     if (volNF > 0 && volFis !== volNF && alerta) {
@@ -549,7 +549,7 @@ window.recAtualizarDivergencia = function () {
 window.recAdicionarFotos = function (input) {
     const MAX = 4;
     Array.from(input.files).forEach(file => {
-        if (window._recFotosBuffer.length >= MAX) { showToast(`Máx. ${MAX} fotos.`,'warning'); return; }
+        if (window._recFotosBuffer.length >= MAX) { showToast(`Máx. ${MAX} fotos.`, 'warning'); return; }
         const reader = new FileReader();
         reader.onload = (e) => {
             const idx = window._recFotosBuffer.length;
@@ -583,57 +583,57 @@ window.recCancelarConferencia = function () {
 
 // ─── CONFIRMAR RECEBIMENTO ────────────────────────────────────────────────────
 window.recConfirmarRecebimento = async function () {
-    const avulsa   = window._recIsAvulsa;
-    const nf       = window._recNFDados;
-    const emp      = window._recEmpresa;
+    const avulsa = window._recIsAvulsa;
+    const nf = window._recNFDados;
+    const emp = window._recEmpresa;
     const condicao = document.getElementById('rconf-condicao')?.value;
-    const volFis   = parseInt(document.getElementById('rconf-vol-fis')?.value);
-    const user     = JSON.parse(localStorage.getItem('logged_user') || '{}');
+    const volFis = parseInt(document.getElementById('rconf-vol-fis')?.value);
+    const user = JSON.parse(localStorage.getItem('logged_user') || '{}');
 
     // Validações básicas
-    if (!document.getElementById('rconf-doca')?.value) { showToast('Selecione a doca.','warning'); return; }
-    if (isNaN(volFis) || volFis < 0) { showToast('Informe volumes físicos.','warning'); return; }
+    if (!document.getElementById('rconf-doca')?.value) { showToast('Selecione a doca.', 'warning'); return; }
+    if (isNaN(volFis) || volFis < 0) { showToast('Informe volumes físicos.', 'warning'); return; }
     if (avulsa) {
-        if (!(document.getElementById('rconf-nf-num')?.value||'').trim()) { showToast('Informe o nº da NF.','warning'); return; }
-        if (!(document.getElementById('rconf-fornecedor')?.value||'').trim()) { showToast('Informe o fornecedor.','warning'); return; }
+        if (!(document.getElementById('rconf-nf-num')?.value || '').trim()) { showToast('Informe o nº da NF.', 'warning'); return; }
+        if (!(document.getElementById('rconf-fornecedor')?.value || '').trim()) { showToast('Informe o fornecedor.', 'warning'); return; }
     }
 
     const hasDivergencia = condicao !== 'OK';
     const emailForn = (document.getElementById('rconf-email-forn')?.value || '').trim();
 
     const payload = {
-        id:              `REC2-${Date.now()}`,
-        chaveNfe:        avulsa ? '' : (nf.chaveNfe || ''),
-        nfNumero:        avulsa ? document.getElementById('rconf-nf-num').value.trim() : nf.numero,
-        nfSerie:         avulsa ? '1' : nf.serie,
-        fornecedor:      avulsa ? document.getElementById('rconf-fornecedor').value.trim() : nf.razaoSocialEmitente,
-        cnpjFornecedor:  avulsa ? '' : nf.cnpjEmitente,
-        empresaDestino:  emp ? emp.razaoSocial : '',
-        cnpjDestino:     emp ? emp.cnpj : (avulsa ? '' : nf.cnpjDestinatario),
-        pedidoCompra:    avulsa ? '' : (nf.pedidoCompra || ''),
-        valorTotalNF:    avulsa ? 0 : (nf.valorTotal || 0),
-        transportadora:  avulsa ? '' : (nf.transportadora || ''),
-        doca:            document.getElementById('rconf-doca').value,
-        tipo:            document.getElementById('rconf-tipo').value,
-        placa:           (document.getElementById('rconf-placa')?.value || '').trim(),
-        motorista:       (document.getElementById('rconf-motorista')?.value || '').trim(),
-        volumesNF:       parseInt(document.getElementById('rconf-vol-nf')?.value) || 0,
-        volumesFisicos:  volFis,
-        condicaoCarga:   condicao,
-        observacoes:     (document.getElementById('rconf-obs')?.value || '').trim(),
+        id: `REC2-${Date.now()}`,
+        chaveNfe: avulsa ? '' : (nf.chaveNfe || ''),
+        nfNumero: avulsa ? document.getElementById('rconf-nf-num').value.trim() : nf.numero,
+        nfSerie: avulsa ? '1' : nf.serie,
+        fornecedor: avulsa ? document.getElementById('rconf-fornecedor').value.trim() : nf.razaoSocialEmitente,
+        cnpjFornecedor: avulsa ? '' : nf.cnpjEmitente,
+        empresaDestino: emp ? emp.razaoSocial : '',
+        cnpjDestino: emp ? emp.cnpj : (avulsa ? '' : nf.cnpjDestinatario),
+        pedidoCompra: avulsa ? '' : (nf.pedidoCompra || ''),
+        valorTotalNF: avulsa ? 0 : (nf.valorTotal || 0),
+        transportadora: avulsa ? '' : (nf.transportadora || ''),
+        doca: document.getElementById('rconf-doca').value,
+        tipo: document.getElementById('rconf-tipo').value,
+        placa: (document.getElementById('rconf-placa')?.value || '').trim(),
+        motorista: (document.getElementById('rconf-motorista')?.value || '').trim(),
+        volumesNF: parseInt(document.getElementById('rconf-vol-nf')?.value) || 0,
+        volumesFisicos: volFis,
+        condicaoCarga: condicao,
+        observacoes: (document.getElementById('rconf-obs')?.value || '').trim(),
         emailFornecedor: emailForn,
-        itens:           avulsa ? [] : (nf.itens || []),
-        entradaAvulsa:   avulsa,
-        status:          'AGUARDANDO_PUTAWAY',
-        operador:        user.name || user.login || 'Operador',
+        itens: avulsa ? [] : (nf.itens || []),
+        entradaAvulsa: avulsa,
+        status: 'AGUARDANDO_PUTAWAY',
+        operador: user.name || user.login || 'Operador',
         dataConferencia: new Date().toISOString(),
-        divergencia:     hasDivergencia ? {
-            tipo:             condicao,
+        divergencia: hasDivergencia ? {
+            tipo: condicao,
             volumesAvariados: parseInt(document.getElementById('rconf-avariados')?.value) || 0,
             volumesFaltantes: parseInt(document.getElementById('rconf-faltantes')?.value) || 0,
-            volumesExcesso:   parseInt(document.getElementById('rconf-excesso')?.value) || 0,
-            descricao:        (document.getElementById('rconf-div-desc')?.value || '').trim(),
-            fotos:            window._recFotosBuffer || []
+            volumesExcesso: parseInt(document.getElementById('rconf-excesso')?.value) || 0,
+            descricao: (document.getElementById('rconf-div-desc')?.value || '').trim(),
+            fotos: window._recFotosBuffer || []
         } : null
     };
 
@@ -704,10 +704,10 @@ function _recFeedback(tipo, html) {
     const fb = document.getElementById('rec-feedback');
     if (!fb) return;
     const s = {
-        loading: { bg: 'rgba(14,165,233,.1)',  color: '#0ea5e9' },
-        success: { bg: 'rgba(16,185,129,.1)',  color: '#10b981' },
-        warning: { bg: 'rgba(245,158,11,.1)',  color: '#f59e0b' },
-        danger:  { bg: 'rgba(239,68,68,.1)',   color: '#ef4444' }
+        loading: { bg: 'rgba(14,165,233,.1)', color: '#0ea5e9' },
+        success: { bg: 'rgba(16,185,129,.1)', color: '#10b981' },
+        warning: { bg: 'rgba(245,158,11,.1)', color: '#f59e0b' },
+        danger: { bg: 'rgba(239,68,68,.1)', color: '#ef4444' }
     }[tipo] || { bg: 'rgba(14,165,233,.1)', color: '#0ea5e9' };
     fb.style.display = 'block';
     fb.innerHTML = `<div style="background:${s.bg};color:${s.color};padding:.6rem .85rem;border-radius:6px;font-size:.82rem;">${html}</div>`;
@@ -720,9 +720,9 @@ function _recSetLoading(on) {
 
 function suggestAddress(sku) {
     const hash = sku.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-    const street   = String((hash % 3) + 1).padStart(2, '0');
+    const street = String((hash % 3) + 1).padStart(2, '0');
     const building = String((hash % 4) + 1).padStart(2, '0');
-    const apt      = String((hash % 5) + 1).padStart(2, '0') + String((hash % 3) + 1).padStart(2, '0');
+    const apt = String((hash % 5) + 1).padStart(2, '0') + String((hash % 3) + 1).padStart(2, '0');
     return `${street}-${building}-${apt}`;
 }
 
@@ -1185,7 +1185,7 @@ function updateBadges() {
 // ===================================
 // SCREEN INIT HOOK — Override placeholder injection
 // ===================================
-const _originalNavigateTo = window.navigateTo || function(s) { console.warn('navigateTo called before core init', s); };
+const _originalNavigateTo = window.navigateTo || function (s) { console.warn('navigateTo called before core init', s); };
 
 // ===================================
 // TELA DE CONFIGURAÇÕES / PARÂMETROS
@@ -1194,9 +1194,13 @@ window.initConfigScreen = function (container) {
     const sessao = (typeof ParreiraAuth !== 'undefined' && ParreiraAuth.getSessao) ? ParreiraAuth.getSessao() : {};
     const usuario = sessao.nome || sessao.login || 'Operador';
     const tenantId = sessao.tenantId || 'ltdistribuidora';
-    const filialAtiva = (typeof window.wmsGetFilialAtiva === 'function') ? window.wmsGetFilialAtiva() : null;
-    const filialLabel = filialAtiva ? (filialAtiva.nome || `Filial ${filialAtiva.empId || ''}`).trim() : 'Não definida';
-    const verAtual = (typeof COLETOR_VERSION !== 'undefined') ? `v${COLETOR_VERSION}` : 'v3.23.13';
+    const filialAtiva = (typeof window.WmsFilial !== 'undefined' && typeof window.WmsFilial.getAtiva === 'function')
+        ? window.WmsFilial.getAtiva()
+        : null;
+    const filialLabel = filialAtiva
+        ? ((typeof window.WmsFilial.rotulo === 'function') ? window.WmsFilial.rotulo(filialAtiva) : `${filialAtiva.nome || 'Filial ' + (filialAtiva.empId || '')} · emp ${filialAtiva.empId || ''}`).trim()
+        : 'Não definida';
+    const verAtual = (typeof COLETOR_VERSION !== 'undefined') ? `v${COLETOR_VERSION}` : 'v3.23.14';
     const isHml = window.location.hostname.includes('staging') || window.location.hostname.includes('localhost');
     const ambienteLabel = isHml ? 'Homologação (Staging)' : 'Produção';
     const ambienteClass = isHml ? 'background:rgba(245,158,11,.15);color:#f59e0b;' : 'background:rgba(16,185,129,.15);color:#10b981;';
@@ -1300,7 +1304,7 @@ window.initConfigScreen = function (container) {
         .then(v => {
             const el = document.getElementById('cfg-version-num');
             if (el && v && v.version) el.textContent = `v${v.version}`;
-        }).catch(() => {});
+        }).catch(() => { });
 };
 
 // Patch navigateTo to use real screens instead of placeholders
