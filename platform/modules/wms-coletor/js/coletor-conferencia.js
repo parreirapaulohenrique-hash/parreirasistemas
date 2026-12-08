@@ -195,6 +195,10 @@ function _renderTelaConferencia(r) {
             </button>
         </div>
     `;
+
+    if (typeof window.autoOpenCamera === 'function') {
+        window.autoOpenCamera('scannerInput', 240);
+    }
 }
 
 // ─── RENDERIZA LISTA DE ITENS — compacto, scanner-first ──────────────────────

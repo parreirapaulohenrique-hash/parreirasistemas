@@ -77,22 +77,22 @@ window.ColetorInventario = (function () {
             <div class="m-card" style="margin-bottom:.75rem;">
                 ${!_currentEndereco ? `
                     <label class="m-label" style="display:flex;justify-content:space-between;">
-                        <span>1. Bipar ou Informar Endereço</span>
-                        <span style="font-size:.68rem;color:var(--text-secondary);">Ex: A-01-02-01</span>
+                        <span>1. Endereço (Câmera ou Digitação)</span>
+                        <span style="font-size:.68rem;color:var(--text-secondary);">Ex: P.OA.1.2</span>
                     </label>
+                    <button onclick="startCameraScanner('inv-endereco-inp')"
+                        style="width:100%;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:white;border:none;padding:.75rem;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.5rem;font-weight:700;font-size:.9rem;margin-bottom:.6rem;box-shadow:0 4px 12px rgba(14,165,233,.3);">
+                        <span class="material-icons-round" style="font-size:1.25rem;">photo_camera</span>
+                        Bipar Endereço com Câmera
+                    </button>
                     <div style="display:flex;gap:.5rem;">
                         <input id="inv-endereco-inp" type="text" class="m-input" 
-                            placeholder="Ex: P.OA.1.2 ou Rua-Módulo-Nível..." 
-                            style="font-family:monospace;font-weight:700;font-size:.9rem;text-transform:uppercase;"
+                            placeholder="Ou digite o endereço (Ex: P.OA.1.2)..." 
+                            style="font-family:monospace;font-weight:700;font-size:.85rem;text-transform:uppercase;"
                             onkeydown="if(event.key==='Enter') window.ColetorInventario.selecionarEnderecoManual()">
-                        <button class="m-btn m-btn-primary" onclick="window.ColetorInventario.selecionarEnderecoManual()"
+                        <button class="m-btn m-btn-secondary" onclick="window.ColetorInventario.selecionarEnderecoManual()"
                             style="padding:0 .85rem;white-space:nowrap;font-size:.8rem;font-weight:700;">
                             OK
-                        </button>
-                        <button onclick="startCameraScanner('inv-endereco-inp')" 
-                            style="background:#0ea5e9;color:white;border:none;padding:0 .75rem;border-radius:6px;cursor:pointer;display:flex;align-items:center;"
-                            title="Bipar etiqueta com a Câmera">
-                            <span class="material-icons-round" style="font-size:1.1rem;">photo_camera</span>
                         </button>
                     </div>
                 ` : `
@@ -120,22 +120,22 @@ window.ColetorInventario = (function () {
             ${_currentEndereco ? `
                 <div class="m-card" style="margin-bottom:.75rem;border-left:3px solid #38bdf8;">
                     <label class="m-label" style="display:flex;justify-content:space-between;">
-                        <span>2. Bipar Produto / Peça</span>
+                        <span>2. Produto / Peça (Câmera ou Digitação)</span>
                         <span style="font-size:.68rem;color:var(--text-secondary);">EAN, Ref ou Cód. Fábrica</span>
                     </label>
+                    <button onclick="startCameraScanner('inv-produto-inp')"
+                        style="width:100%;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:white;border:none;padding:.75rem;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.5rem;font-weight:700;font-size:.9rem;margin-bottom:.6rem;box-shadow:0 4px 12px rgba(14,165,233,.3);">
+                        <span class="material-icons-round" style="font-size:1.25rem;">photo_camera</span>
+                        Bipar Produto com Câmera
+                    </button>
                     <div style="display:flex;gap:.5rem;">
                         <input id="inv-produto-inp" type="text" class="m-input" 
-                            placeholder="Aponte o leitor ou digite o código..." 
+                            placeholder="Ou digite o código / SKU..." 
                             style="font-size:.85rem;"
                             onkeydown="if(event.key==='Enter') window.ColetorInventario.processarProdutoBipado(this.value)">
-                        <button class="m-btn m-btn-primary" onclick="window.ColetorInventario.processarProdutoBipado(document.getElementById('inv-produto-inp').value)"
+                        <button class="m-btn m-btn-secondary" onclick="window.ColetorInventario.processarProdutoBipado(document.getElementById('inv-produto-inp').value)"
                             style="padding:0 .85rem;white-space:nowrap;font-size:.8rem;font-weight:700;">
                             Bipar
-                        </button>
-                        <button onclick="startCameraScanner('inv-produto-inp')" 
-                            style="background:#38bdf8;color:white;border:none;padding:0 .75rem;border-radius:6px;cursor:pointer;display:flex;align-items:center;"
-                            title="Bipar código de barras com a Câmera">
-                            <span class="material-icons-round" style="font-size:1.1rem;">photo_camera</span>
                         </button>
                     </div>
 
@@ -202,16 +202,16 @@ window.ColetorInventario = (function () {
             ${_renderHistoricoRecente()}
         `;
 
-        // Foco automático inteligente
+        // Abre câmera automaticamente na captura de Endereço ou do 1º Produto do endereço
         setTimeout(() => {
             if (!_currentEndereco) {
-                const inp = document.getElementById('inv-endereco-inp');
-                if (inp) inp.focus();
-            } else {
-                const inp = document.getElementById('inv-produto-inp');
-                if (inp) inp.focus();
+                if (typeof window.autoOpenCamera === 'function') window.autoOpenCamera('inv-endereco-inp', 180);
+                else document.getElementById('inv-endereco-inp')?.focus();
+            } else if (_itensNoVao.length === 0 && !_ultimoProdutoIdentificado) {
+                if (typeof window.autoOpenCamera === 'function') window.autoOpenCamera('inv-produto-inp', 180);
+                else document.getElementById('inv-produto-inp')?.focus();
             }
-        }, 150);
+        }, 120);
     }
 
     function _isEnderecoCadastrado(end) {

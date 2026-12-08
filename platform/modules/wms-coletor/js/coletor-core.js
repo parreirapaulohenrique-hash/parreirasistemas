@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.23';
+const COLETOR_VERSION = '3.23.24';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -777,19 +777,19 @@ window.startCameraScanner = function (targetInputId = null) {
 
     // Orientação contextual da câmera (Inventário, Endereço, Produto, Recebimento NF-e)
     const tid = String(targetInputId || '');
-    const isInvEnd = tid === 'inv-endereco-inp';
-    const isInvProd = tid === 'inv-produto-inp';
+    const isInvEnd = tid === 'inv-endereco-inp' || tid === 'put-endereco-input';
+    const isInvProd = tid === 'inv-produto-inp' || tid === 'inputScanPicking';
     const isNfe = tid === 'coletor-busca-nf-input' || tid === 'rec-chave-inp';
     const camCtx = isInvEnd
         ? {
-            titulo: 'Leitor de Endereço (Inventário)',
+            titulo: tid === 'put-endereco-input' ? 'Leitor de Endereço (Armazenagem)' : 'Leitor de Endereço (Inventário)',
             texto: 'Aponte para o <strong>QR Code</strong> ou <strong>Código de Barras</strong> da etiqueta do endereço.',
-            dica: '💡 Dica: Bipe a etiqueta do endereço (ex.: P.OA.1.2) para iniciar a contagem.',
-            promptMsg: 'Digite o código do endereço (ex: 01-01-0101):'
+            dica: '💡 Dica: Bipe a etiqueta do endereço (ex.: P.OA.1.2) ou toque em Digitar.',
+            promptMsg: 'Digite o código do endereço (ex: P.OA.1.2):'
         }
         : isInvProd
             ? {
-                titulo: 'Leitor de Produto (Inventário)',
+                titulo: tid === 'inputScanPicking' ? 'Leitor de Produto (Separação)' : 'Leitor de Produto (Inventário)',
                 texto: 'Aponte para o <strong>Código de Barras (EAN / DUN-14)</strong> ou <strong>QR Code</strong> do produto.',
                 dica: '💡 Dica: Aceita código unitário, múltiplo ou Caixa Master cadastrada.',
                 promptMsg: 'Digite o SKU, Ref. Fabricante ou código de barras do produto:'
@@ -951,7 +951,7 @@ async function _initCameraInstance(preferredDeviceId) {
         readerEl.innerHTML = '';
     }
 
-    const isEnderecoTarget = window._cameraTargetInputId === 'inv-endereco-inp';
+    const isEnderecoTarget = window._cameraTargetInputId === 'inv-endereco-inp' || window._cameraTargetInputId === 'put-endereco-input';
 
     // Modo Full-HD Nativo direto para Endereços (evita trava de 640x480 do Html5Qrcode)
     if (isEnderecoTarget && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
@@ -1283,7 +1283,7 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
 }
 
 function _onCameraStartedSuccess() {
-    const isEndereco = window._cameraTargetInputId === 'inv-endereco-inp';
+    const isEndereco = window._cameraTargetInputId === 'inv-endereco-inp' || window._cameraTargetInputId === 'put-endereco-input';
     _updateCameraStatus(isEndereco
         ? 'Centralize a etiqueta do ENDEREÇO na linha vermelha'
         : 'Câmera ativa — centralize o código na linha vermelha');
@@ -1330,7 +1330,34 @@ window.cycleCameraDevice = async function () {
     _initCameraInstance(nextDev.id);
 };
 
+window.autoOpenCamera = function (targetInputId, delayMs = 220) {
+    if (window._skipAutoCam) {
+        window._skipAutoCam = false;
+        return;
+    }
+    if (document.getElementById('cameraScannerModal')) return;
+    clearTimeout(window._autoCamTimer);
+    window._autoCamTimer = setTimeout(() => {
+        if (window._skipAutoCam) { window._skipAutoCam = false; return; }
+        if (document.getElementById('cameraScannerModal')) return;
+        const el = targetInputId ? document.getElementById(targetInputId) : null;
+        if (targetInputId && !el) return;
+        startCameraScanner(targetInputId || 'scannerInput');
+    }, delayMs);
+};
+
 window.promptManualChaveInput = function () {
+    const tid = window._cameraTargetInputId;
+    window._skipAutoCam = true;
+    setTimeout(() => { window._skipAutoCam = false; }, 800);
+    stopCameraScanner();
+    if (tid) {
+        setTimeout(() => {
+            const inp = document.getElementById(tid);
+            if (inp) { inp.focus(); inp.select?.(); }
+        }, 120);
+        return;
+    }
     const raw = prompt(window._cameraPromptMsg || 'Digite ou cole o código:');
     if (raw && raw.trim()) {
         onCameraCodeDetected(raw.trim());
@@ -1415,6 +1442,8 @@ window.onCameraCodeDetected = function (rawCode) {
                 if (window.recConsultarChaveManual) window.recConsultarChaveManual();
             } else if (targetId === 'coletor-busca-nf-input') {
                 if (window.consultarNfColetorManual) window.consultarNfColetorManual();
+            } else if (targetId === 'inputScanPicking' && typeof window.currentScanCallback === 'function') {
+                window.currentScanCallback(cleanCode);
             } else if (targetId === 'scannerInput') {
                 processScan();
             } else {

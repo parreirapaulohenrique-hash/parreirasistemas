@@ -241,14 +241,19 @@ window.PickingApp = {
                         <span style="font-size:1.8rem; font-weight:900; color:#10b981;">${qtd} <span style="font-size:.9rem; font-weight:600; color:var(--text-secondary);">UN</span></span>
                     </div>
 
-                    <!-- Área de Bipagem -->
+                    <!-- Área de Bipagem (Câmera primeiro, digitação secundária) -->
+                    <button type="button" onclick="startCameraScanner('inputScanPicking')"
+                        style="width:100%;margin-bottom:.65rem;padding:.75rem;border-radius:10px;border:none;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#fff;font-weight:700;font-size:.9rem;display:flex;align-items:center;justify-content:center;gap:.5rem;cursor:pointer;box-shadow:0 4px 12px rgba(14,165,233,.3);">
+                        <span class="material-icons-round" style="font-size:1.25rem;">photo_camera</span>
+                        Bipar Produto com Câmera
+                    </button>
                     <div style="position:relative; margin-bottom:1rem;">
-                        <input type="text" id="inputScanPicking" placeholder="Bipe o código de barras ou SKU..."
-                            style="width:100%; padding:12px 45px 12px 14px; font-size:.95rem; border-radius:10px; border:1.5px solid var(--border); background:var(--background); color:var(--text-primary); font-family:monospace;"
+                        <input type="text" id="inputScanPicking" placeholder="Ou digite o código de barras / SKU..."
+                            style="width:100%; padding:12px 45px 12px 14px; font-size:.9rem; border-radius:10px; border:1.5px solid var(--border); background:var(--background); color:var(--text-primary); font-family:monospace;"
                             onchange="if(this.value) window.currentScanCallback(this.value)">
-                        <button type="button" onclick="document.getElementById('inputScanPicking').focus()"
-                            style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:var(--text-secondary); cursor:pointer;">
-                            <span class="material-icons-round" style="font-size:1.3rem;">qr_code_scanner</span>
+                        <button type="button" onclick="startCameraScanner('inputScanPicking')"
+                            style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:#38bdf8; cursor:pointer;">
+                            <span class="material-icons-round" style="font-size:1.3rem;">photo_camera</span>
                         </button>
                     </div>
 
@@ -277,10 +282,14 @@ window.PickingApp = {
             </div>
         `;
 
-        requestAnimationFrame(() => {
-            const input = document.getElementById('inputScanPicking');
-            if (input) input.focus();
-        });
+        if (typeof window.autoOpenCamera === 'function') {
+            window.autoOpenCamera('inputScanPicking', 220);
+        } else {
+            requestAnimationFrame(() => {
+                const input = document.getElementById('inputScanPicking');
+                if (input) input.focus();
+            });
+        }
     },
 
     checkScan: function (code, item, parsed) {

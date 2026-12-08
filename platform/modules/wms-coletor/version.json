@@ -1,5 +1,5 @@
 {
-  "version": "3.23.23",
-  "build": 174,
-  "last_change": "2026-12-08: Leitor triplo em 1080p (BarcodeDetector + ZXing TRY_HARDER via scanFile na faixa central + Quagga2) e Trocar Lente prioriza câmeras traseiras sem fechar o modal"
+  "version": "3.23.24",
+  "build": 175,
+  "last_change": "2026-12-08: Câmera como 1ª opção automática (Inventário, Armazenar, Separar/Coleta e Conferência) com digitação como 2ª opção"
 }

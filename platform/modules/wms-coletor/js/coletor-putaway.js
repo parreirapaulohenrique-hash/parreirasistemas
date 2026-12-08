@@ -250,13 +250,21 @@ window.abrirTarefaPutaway = async function(taskId) {
             <div style="font-size:1.1rem;font-weight:700;color:#0ea5e9;font-family:monospace;">${endSug}</div>
         </div>
 
-        <!-- Campo de endereço (bipe ou digita) -->
+        <!-- Campo de endereço (Câmera primeiro, digitação secundária) -->
         <div style="font-size:.78rem;font-weight:600;color:var(--text-secondary);
             text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem;">
-            Confirmar Endereço
+            Confirmar Endereço (Câmera ou Digitação)
         </div>
+        <button type="button" onclick="startCameraScanner('put-endereco-input')"
+            style="width:100%;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#fff;
+                border:none;border-radius:12px;padding:.8rem;font-size:.9rem;font-weight:700;
+                cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.5rem;margin-bottom:.6rem;
+                box-shadow:0 4px 12px rgba(14,165,233,.3);">
+            <span class="material-icons-round">photo_camera</span>
+            Bipar Endereço com Câmera
+        </button>
         <div style="display:flex;gap:.5rem;margin-bottom:1rem;">
-            <input id="put-endereco-input" type="text" placeholder="Bipe ou digite o endereço..."
+            <input id="put-endereco-input" type="text" placeholder="Ou digite o endereço..."
                 style="flex:1;background:var(--bg-card);border:2px solid var(--border-color);
                     border-radius:10px;padding:.65rem .85rem;color:var(--text-primary);
                     font-size:.95rem;font-family:monospace;text-transform:uppercase;"
@@ -279,8 +287,12 @@ window.abrirTarefaPutaway = async function(taskId) {
         </button>
     `;
 
-    // Auto-foco no campo de endereço
-    setTimeout(() => document.getElementById('put-endereco-input')?.focus(), 200);
+    // Abre câmera automaticamente ao entrar na etapa de confirmar endereço
+    if (typeof window.autoOpenCamera === 'function') {
+        window.autoOpenCamera('put-endereco-input', 220);
+    } else {
+        setTimeout(() => document.getElementById('put-endereco-input')?.focus(), 200);
+    }
 
     // Se modo PICKING_DIRETO, pré-seleciona PICKING visualmente
     if (!modoPulmao) window._putDestinoAtivo = 'PICKING';
