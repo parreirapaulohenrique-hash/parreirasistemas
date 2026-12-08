@@ -1,5 +1,5 @@
 {
-  "version": "3.23.25",
-  "build": 176,
-  "last_change": "2026-12-08: Amplia bloqueio de códigos numéricos de produto/caixa (8+ dígitos, ex: 22 dígitos) no campo Endereço"
+  "version": "3.23.26",
+  "build": 177,
+  "last_change": "2026-12-08: Remove i2of5_reader e codabar_reader na leitura de endereços para evitar leitura numérica falsa (ex: 22 dígitos) em etiquetas Code 128 como 2.3A4.1.RED"
 }

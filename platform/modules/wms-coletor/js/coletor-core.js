@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.25';
+const COLETOR_VERSION = '3.23.26';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -1254,7 +1254,7 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
                             inputStream: { size: vw },
                             decoder: {
                                 readers: isEndereco
-                                    ? ['code_128_reader', 'code_39_reader', 'code_93_reader', 'codabar_reader', 'i2of5_reader']
+                                    ? ['code_128_reader', 'code_39_reader', 'code_93_reader']
                                     : ['ean_reader', 'ean_8_reader', 'code_128_reader', 'code_39_reader', 'i2of5_reader']
                             }
                         }, function (res) {
