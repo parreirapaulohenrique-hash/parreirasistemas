@@ -11,7 +11,7 @@ const WMS_VERSION = '3.4.0';
 window.getTenantSuffix = function () {
     try {
         const sess = JSON.parse(sessionStorage.getItem('parreira_session') || 'null');
-        const tid  = sess?.tenant || sess?.tenantId || (window.ParreiraAuth?.getSessao?.()?.tenant) || '';
+        const tid = sess?.tenant || sess?.tenantId || (window.ParreiraAuth?.getSessao?.()?.tenant) || '';
         if (tid) return '_' + tid.replace('_hml', '');
         const match = window.location.pathname.match(/\/wms\/([^\/]+)/);
         if (match && !match[1].includes('.')) return '_' + match[1].replace('_hml', '');
@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // ── Garante que Firebase esteja inicializado (auth.js tem lazy init) ──────
     // Sem isso, wms-store e wms-sync recebem "No Firebase App [DEFAULT]" error
-    try { if (window.ParreiraAuth?.getDB) window.ParreiraAuth.getDB(); } catch(e) {}
+    try { if (window.ParreiraAuth?.getDB) window.ParreiraAuth.getDB(); } catch (e) { }
     // Garante que Firebase esteja autenticado (anonimo) para permissoes Firestore
     try {
         if (window.ParreiraAuth?.ensureAuth) {
@@ -59,13 +59,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if (typeof firebase !== 'undefined' && firebase.auth && !firebase.auth().currentUser) {
             await firebase.auth().signInAnonymously().catch(e => console.warn('[WMS] signInAnonymously:', e));
         }
-    } catch(e) {
+    } catch (e) {
         console.warn('[WMS] Falha ao inicializar autenticacao Firebase:', e.message);
     }
 
     // ── Abre o dashboard IMEDIATAMENTE (antes de qualquer await ou Firestore) ──
     // Garante que a UI carregue mesmo que algum código posterior lance erro.
-    try { switchView('dashboard'); } catch(e) {}
+    try { switchView('dashboard'); } catch (e) { }
 
     // --- WMS Integration Init ---
     if (window.WmsIntegration) {
@@ -121,11 +121,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Só sobrescreve se o Firestore tiver dados mais recentes ou localStorage estiver vazio
                 if (!existingInt.connectorId || new Date(intData.updatedAt) > new Date(existingInt.updatedAt || 0)) {
                     localStorage.setItem('wms_integration_config' + _ts, JSON.stringify({
-                        connectorId:     intData.connectorId || 'maxdata',
+                        connectorId: intData.connectorId || 'maxdata',
                         connectorConfig: { baseUrl: intData.baseUrl, empId: intData.empId, terminal: intData.terminal, conferidorId: intData.conferidorId || 0 },
-                        filialAtiva:     intData.filialAtiva || null,   // v3.21.139: filial definida pela gerência
-                        pollingAtivo:    existingInt.pollingAtivo,
-                        updatedAt:       intData.updatedAt
+                        filialAtiva: intData.filialAtiva || null,   // v3.21.139: filial definida pela gerência
+                        pollingAtivo: existingInt.pollingAtivo,
+                        updatedAt: intData.updatedAt
                     }));
                     // Re-inicializa a integração com as credenciais corretas do tenant
                     if (window.WmsIntegration) {
@@ -174,7 +174,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     console.log(`🏭 [WMS] Config do armazém carregada do Firestore`);
                 }
             }
-        } catch(e) {
+        } catch (e) {
             console.warn('[WMS] Firestore config sync falhou (modo offline?):', e.message);
         }
     }
@@ -190,38 +190,38 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }).catch(e => console.warn('[WmsSync] init:', e.message));
         }
-    } catch(e) { console.warn('[WmsSync] falhou silenciosamente:', e.message); }
+    } catch (e) { console.warn('[WmsSync] falhou silenciosamente:', e.message); }
 
     // 🟢 Cloud Listener: Iniciar escuta de Novos Pedidos do ERP no Firebase
-        if (typeof firebase !== 'undefined' && user.tenant) {
-            console.log('📡 WMS Cloud Listener ativo para fila de Pedidos (Tenant: ' + user.tenant + ')');
+    if (typeof firebase !== 'undefined' && user.tenant) {
+        console.log('📡 WMS Cloud Listener ativo para fila de Pedidos (Tenant: ' + user.tenant + ')');
 
-            const db = firebase.firestore();
-            db.collection('tenants').doc(user.tenant).collection('wms_pedidos')
-                .onSnapshot(snapshot => {
-                    let pedidosCloud = [];
-                    snapshot.forEach(doc => {
-                        pedidosCloud.push(doc.data());
-                    });
-
-                    // Atualizar o cache local blindado que alimenta a tela de "Ondas de Separação"
-                    localStorage.setItem('wms_pedidos' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(pedidosCloud));
-
-                    // Se a tela de picking estiver ativa, forçar re-render para mostrar imediato
-                    if (document.getElementById('view-picking') && document.getElementById('view-picking').style.display === 'block') {
-                        if (window.PickingManager && window.PickingManager.renderWavesGrid) {
-                            window.PickingManager.renderWavesGrid();
-                        }
-                    }
-                }, err => {
-                    console.error('Erro na escuta de Pedidos Cloud:', err);
+        const db = firebase.firestore();
+        db.collection('tenants').doc(user.tenant).collection('wms_pedidos')
+            .onSnapshot(snapshot => {
+                let pedidosCloud = [];
+                snapshot.forEach(doc => {
+                    pedidosCloud.push(doc.data());
                 });
-        }
+
+                // Atualizar o cache local blindado que alimenta a tela de "Ondas de Separação"
+                localStorage.setItem('wms_pedidos' + (window.getTenantSuffix ? window.getTenantSuffix() : ''), JSON.stringify(pedidosCloud));
+
+                // Se a tela de picking estiver ativa, forçar re-render para mostrar imediato
+                if (document.getElementById('view-picking') && document.getElementById('view-picking').style.display === 'block') {
+                    if (window.PickingManager && window.PickingManager.renderWavesGrid) {
+                        window.PickingManager.renderWavesGrid();
+                    }
+                }
+            }, err => {
+                console.error('Erro na escuta de Pedidos Cloud:', err);
+            });
+    }
 
     // --- Migração automática ampla: recupera endereços de QUALQUER chave wms_mock_data* ---
     (function migrateWmsData() {
         try {
-            const suf    = (window.getTenantSuffix ? window.getTenantSuffix() : '');
+            const suf = (window.getTenantSuffix ? window.getTenantSuffix() : '');
             if (!suf) return;
             const keyNew = 'wms_mock_data' + suf;
 
@@ -230,7 +230,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (Array.isArray(existing) && existing.length > 0) return;
 
             // Varre TODAS as chaves wms_mock_data* e escolhe a que tem mais endereços
-            let bestKey  = null;
+            let bestKey = null;
             let bestData = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
@@ -240,16 +240,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const d = JSON.parse(localStorage.getItem(k) || '[]');
                     if (Array.isArray(d) && d.length > bestData.length) {
                         bestData = d;
-                        bestKey  = k;
+                        bestKey = k;
                     }
-                } catch(e) {}
+                } catch (e) { }
             }
 
             if (bestData.length > 0) {
                 localStorage.setItem(keyNew, JSON.stringify(bestData));
                 console.warn('[WMS Migration] ' + bestData.length + ' enderecos migrados de "' + bestKey + '" para "' + keyNew + '"');
             }
-        } catch(e) { console.warn('[WMS Migration] Erro:', e); }
+        } catch (e) { console.warn('[WMS Migration] Erro:', e); }
     })();
 
     // --- Firebase Endereços Sync ---
@@ -282,7 +282,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             } else {
                                 _updateSyncStatus('warn');
                             }
-                        } catch(retryErr) {
+                        } catch (retryErr) {
                             console.warn('[WMS] Re-tentativa falhou:', retryErr);
                             _updateSyncStatus('warn');
                         }
@@ -304,8 +304,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         try {
                             const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
                             localStorage.setItem('wms_mock_data' + suf, JSON.stringify(addrs));
-                        } catch(qe) {}
-                        
+                        } catch (qe) { }
+
                         if (document.getElementById('view-dashboard') && document.getElementById('view-dashboard').style.display !== 'none') {
                             if (window.WMS3D && window.WMS3D.updateData) {
                                 WMS3D.updateData();
@@ -318,7 +318,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }, 600);
                 });
                 window.wmsEnderecosSyncUnsubscribe = unsub;
-            } catch(e) {
+            } catch (e) {
                 console.warn('[WMS Cloud Sync] Endereços:', e);
                 _updateSyncStatus('error');
             }
@@ -329,26 +329,45 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.addEventListener('wms-filial-changed', async () => {
         try {
             if (window.wmsEnderecosSyncUnsubscribe) {
-                try { window.wmsEnderecosSyncUnsubscribe(); } catch (_) {}
+                try { window.wmsEnderecosSyncUnsubscribe(); } catch (_) { }
                 window.wmsEnderecosSyncUnsubscribe = null;
             }
             if (window.locationsState) window.locationsState.gridData = [];
             if (window.WmsStore) {
-                await window.WmsStore.sincronizarEnderecos();
+                const count = await window.WmsStore.sincronizarEnderecos();
+                if (count > 0) {
+                    _updateSyncStatus('ok', `${count} end.`);
+                } else if (count === 0) {
+                    _updateSyncStatus('ok', '0 end.');
+                }
                 window.wmsEnderecosSyncUnsubscribe = window.WmsStore.ouvirEnderecos(addrs => {
                     if (!Array.isArray(addrs) || addrs.length === 0) return;
                     if (window.locationsState) window.locationsState.gridData = addrs;
                     try {
                         const suf = window.getBranchSuffix ? window.getBranchSuffix() : '';
                         localStorage.setItem('wms_mock_data' + suf, JSON.stringify(addrs));
-                    } catch (_) {}
+                    } catch (_) { }
+                    _updateSyncStatus('ok', `${addrs.length} end.`);
+                    const curView = window.currentWmsView || '';
+                    if ((curView === 'est-consulta' || curView === 'est-endereco') && typeof window.loadEstoqueView === 'function') {
+                        window.loadEstoqueView(curView);
+                    }
                 });
             }
             if (window.WmsSync && typeof window.WmsSync.init === 'function') {
                 await window.WmsSync.init();
             }
-            if (window.WmsErpCatalog && typeof window.WmsErpCatalog.hidratarNuvem === 'function') {
-                await window.WmsErpCatalog.hidratarNuvem();
+            if (window.WmsErpCatalog) {
+                if (typeof window.WmsErpCatalog.hidratarNuvem === 'function') {
+                    await window.WmsErpCatalog.hidratarNuvem();
+                }
+                if (typeof window.WmsErpCatalog.hidratarSemEnderecoCloud === 'function') {
+                    await window.WmsErpCatalog.hidratarSemEnderecoCloud();
+                }
+            }
+            const curView = window.currentWmsView || '';
+            if ((curView === 'est-consulta' || curView === 'est-endereco') && typeof window.loadEstoqueView === 'function') {
+                window.loadEstoqueView(curView);
             }
             console.log(`🏢 [WMS] Bases recarregadas para filial empId=${window.WmsFilial?.getEmpId?.() || 1}`);
         } catch (e) {
@@ -447,7 +466,7 @@ Object.keys(VIEW_TITLES).forEach(k => {
     else if (k.startsWith('relm-')) VIEW_PARENTS[k] = 'Rel. Manutenção';
     else if (k.startsWith('relo-')) VIEW_PARENTS[k] = 'Rel. Operação';
     else if (k.startsWith('ent-')) VIEW_PARENTS[k] = 'Entrada de Produtos';
-    else if (k === 'divergencias')  VIEW_PARENTS[k] = 'Entrada de Produtos';
+    else if (k === 'divergencias') VIEW_PARENTS[k] = 'Entrada de Produtos';
     else if (k.startsWith('est-')) VIEW_PARENTS[k] = 'Estoque';
     else if (k.startsWith('sai-')) VIEW_PARENTS[k] = 'Saída de Produtos';
     else if (k.startsWith('aud-')) VIEW_PARENTS[k] = 'Auditoria';
@@ -507,10 +526,10 @@ function switchView(viewId) {
         // WMS View Registry - Maps view IDs or prefixes to loader functions
         const VIEW_REGISTRY = [
             // Exact matches (Higher priority)
-            { id: 'dashboard',     loader: () => window.loadDashboardView && window.loadDashboardView() },
-            { id: 'locations',     loader: () => window.loadLocationsView && window.loadLocationsView() },
-            { id: 'inbound',       loader: () => window.loadInboundView && window.loadInboundView() },
-            { id: 'divergencias',  loader: () => window.DivergenciasManager && window.DivergenciasManager.load(document.getElementById('view-divergencias')) },
+            { id: 'dashboard', loader: () => window.loadDashboardView && window.loadDashboardView() },
+            { id: 'locations', loader: () => window.loadLocationsView && window.loadLocationsView() },
+            { id: 'inbound', loader: () => window.loadInboundView && window.loadInboundView() },
+            { id: 'divergencias', loader: () => window.DivergenciasManager && window.DivergenciasManager.load(document.getElementById('view-divergencias')) },
             { id: 'cad-etiquetas', loader: (v) => window.loadEtiquetasView && window.loadEtiquetasView(v) },
             { id: 'cfg-integracao', loader: () => window.WmsFilial && window.WmsFilial.renderPainel() },
 
@@ -522,8 +541,8 @@ function switchView(viewId) {
             { id: 'est-bloqueio', loader: (v) => window.loadControleView && window.loadControleView(v) },
             { id: 'est-ajuste', loader: (v) => window.loadControleView && window.loadControleView(v) },
             { id: 'relo-movimentacao', loader: () => window.renderKardexView && window.renderKardexView(document.getElementById('view-dynamic')) },
-            { id: 'aud-rastreio',      loader: () => window.renderKardexView && window.renderKardexView(document.getElementById('view-dynamic')) },
-            { id: 'reabastecimento',   loader: () => window.renderReabastecimentoView && window.renderReabastecimentoView(document.getElementById('view-dynamic')) },
+            { id: 'aud-rastreio', loader: () => window.renderKardexView && window.renderKardexView(document.getElementById('view-dynamic')) },
+            { id: 'reabastecimento', loader: () => window.renderReabastecimentoView && window.renderReabastecimentoView(document.getElementById('view-dynamic')) },
 
             // Prefix matches (Lower priority)
             { prefix: 'aud-', loader: (v) => window.loadControleView && window.loadControleView(v) },
@@ -588,10 +607,10 @@ function _updateSyncStatus(status, info) {
     const el = document.getElementById('wms-sync-status');
     if (!el) return;
     const STATES = {
-        syncing: { icon: 'sync',         color: '#f59e0b', text: 'Sincronizando...' },
-        ok:      { icon: 'cloud_done',   color: '#10b981', text: info || 'Cloud Sync OK' },
-        warn:    { icon: 'cloud_off',    color: '#f59e0b', text: 'Sem dados cloud' },
-        error:   { icon: 'cloud_off',    color: '#ef4444', text: 'Erro de sync' },
+        syncing: { icon: 'sync', color: '#f59e0b', text: 'Sincronizando...' },
+        ok: { icon: 'cloud_done', color: '#10b981', text: info || 'Cloud Sync OK' },
+        warn: { icon: 'cloud_off', color: '#f59e0b', text: 'Sem dados cloud' },
+        error: { icon: 'cloud_off', color: '#ef4444', text: 'Erro de sync' },
     };
     const s = STATES[status] || STATES.ok;
     const spinning = status === 'syncing' ? 'style="animation:spin 1s linear infinite;display:inline-block;"' : '';

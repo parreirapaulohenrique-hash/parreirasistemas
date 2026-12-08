@@ -1,6 +1,6 @@
 {
-  "version": "2.12.4",
+  "version": "2.12.5",
   "date": "2026-12-08",
-  "build": "20261208-1638",
-  "last_change": "Grid padrão WMS: elimina brecha de 1px entre linha de título e linha de filtro ao rolar (border-collapse: separate + border-spacing: 0)"
+  "build": "20261208-1725",
+  "last_change": "WMS Core: atualiza badge de sync, hidrata semEndereco e re-renderiza Consulta de Estoque/Endereço automaticamente após resolução da filial (wms-filial-changed)"
 }
