@@ -871,10 +871,25 @@ function _updateCameraStatus(text) {
     if (b) b.textContent = text;
 }
 
-function _initCameraInstance() {
-    if (window._cameraScannerInstance) {
-        try { window._cameraScannerInstance.stop().catch(() => { }); } catch (_) { }
+async function _initCameraInstance() {
+    if (window._cameraInitTimeout) {
+        clearTimeout(window._cameraInitTimeout);
+        window._cameraInitTimeout = null;
     }
+
+    // Aguarda encerramento de instância anterior antes de abrir novo stream no Android
+    if (window._cameraScannerInstance) {
+        try {
+            if (window._cameraScannerInstance.isScanning) {
+                await window._cameraScannerInstance.stop();
+            }
+            window._cameraScannerInstance.clear();
+        } catch (_) { }
+        window._cameraScannerInstance = null;
+    }
+
+    const readerEl = document.getElementById('cameraScannerReader');
+    if (readerEl) readerEl.innerHTML = '';
 
     // Ativa BarcodeDetector acelerado por hardware no Android (Chrome 84+)
     const html5QrCode = new Html5Qrcode("cameraScannerReader", {
@@ -885,65 +900,75 @@ function _initCameraInstance() {
     });
     window._cameraScannerInstance = html5QrCode;
 
-    // Configuração com caixa retangular panorâmica ideal para Código 128 longo (44 dígitos da DANFE) e QR Code
     const config = {
-        fps: 22,
+        fps: 20,
         qrbox: function (viewfinderWidth, viewfinderHeight) {
-            const w = Math.floor(Math.min(viewfinderWidth * 0.96, 400));
-            const h = Math.floor(Math.min(viewfinderHeight * 0.58, 200));
-            return { width: Math.max(w, 240), height: Math.max(h, 110) };
+            const w = Math.floor(Math.min(viewfinderWidth * 0.9, 360));
+            const h = Math.floor(Math.min(viewfinderHeight * 0.6, 220));
+            return { width: Math.max(w, 220), height: Math.max(h, 120) };
         }
     };
 
-    _updateCameraStatus('Acessando câmera em alta resolução...');
+    _updateCameraStatus('Acessando câmera...');
 
-    // 1. Tenta alta definição (1080p/720p) com foco contínuo para leitura nítida das barras finas da DANFE no Android
-    const hdConstraints = {
-        facingMode: "environment",
-        width: { min: 1024, ideal: 1920 },
-        height: { min: 720, ideal: 1080 }
-    };
+    let started = false;
+    window._cameraInitTimeout = setTimeout(async () => {
+        if (started) return;
+        _updateCameraStatus('Câmera demorando, tentando dispositivo direto...');
+        try {
+            const devs = await Html5Qrcode.getCameras();
+            if (!started && devs && devs.length) {
+                const back = devs.find(d => /back|rear|traseira|environment/i.test(d.label)) || devs[devs.length - 1];
+                await html5QrCode.start(back.id, config, (txt) => onCameraCodeDetected(txt), () => {});
+                started = true;
+                _onCameraStartedSuccess();
+            }
+        } catch (te) {
+            if (!started) _exibirErroPermissao(te);
+        }
+    }, 8000);
 
-    html5QrCode.start(
-        hdConstraints,
-        config,
-        (decodedText) => { onCameraCodeDetected(decodedText); },
-        () => { }
-    ).catch(() => {
-        // Fallback para câmera environment padrão sem restrição de resolução (aparelhos básicos)
-        return html5QrCode.start(
+    try {
+        // 1º argumento do Html5Qrcode.start aceita apenas facingMode ou deviceId (sem width/height)
+        await html5QrCode.start(
             { facingMode: "environment" },
             config,
             (decodedText) => { onCameraCodeDetected(decodedText); },
             () => { }
         );
-    }).then(() => {
+        started = true;
+        clearTimeout(window._cameraInitTimeout);
         _onCameraStartedSuccess();
         Html5Qrcode.getCameras().then(devs => {
             if (devs && devs.length) window._cameraDevicesList = devs;
         }).catch(() => { });
-    }).catch(err => {
+    } catch (err) {
+        if (started) return;
         console.warn('[Camera] Falha facingMode environment:', err);
         const errName = err?.name || '';
-        const errMsg = err?.message || String(err);
-
-        // Se falhou mas não foi bloqueio de permissão, tenta câmera frontal/user
         if (errName !== 'NotAllowedError' && errName !== 'PermissionDeniedError') {
             _updateCameraStatus('Tentando câmera alternativa...');
-            html5QrCode.start(
-                { facingMode: "user" },
-                config,
-                (decodedText) => { onCameraCodeDetected(decodedText); },
-                () => { }
-            ).then(() => {
+            try {
+                const devs = await Html5Qrcode.getCameras().catch(() => []);
+                const target = (devs && devs.length) ? devs[devs.length - 1].id : { facingMode: "user" };
+                await html5QrCode.start(
+                    target,
+                    config,
+                    (decodedText) => { onCameraCodeDetected(decodedText); },
+                    () => { }
+                );
+                started = true;
+                clearTimeout(window._cameraInitTimeout);
                 _onCameraStartedSuccess();
-            }).catch(e2 => {
+            } catch (e2) {
+                clearTimeout(window._cameraInitTimeout);
                 _exibirErroPermissao(e2);
-            });
+            }
         } else {
+            clearTimeout(window._cameraInitTimeout);
             _exibirErroPermissao(err);
         }
-    });
+    }
 }
 
 function _exibirErroPermissao(err) {
