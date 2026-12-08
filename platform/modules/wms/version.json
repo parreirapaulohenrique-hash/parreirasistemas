@@ -1,6 +1,6 @@
 {
-  "version": "2.11.0",
+  "version": "2.11.1",
   "date": "2026-12-08",
-  "build": "20261208-0953",
-  "last_change": "Implantação Central: Inventário multi-endereço reconciliando SEM ENDEREÇO (= Saldo ERP − Σ Endereçado); Embalagens/Múltiplos/Caixa Master com códigos de barras distintos por produto; Quebra configurável Picking/Pulmão/Caixa Master condicionada à ociosidade da empilhadeira (Estoquista vs Empilhadeira no Coletor); Sync Automático por Setor (Recebimento 5min, Pedidos/Saída e Caixa/NF-e em segundos)"
+  "build": "20261208-1352",
+  "last_change": "Fix: Habilitada redefinição de senha no modal Editar Usuário (wms-usuarios.js) para usuários importados do MaxData"
 }

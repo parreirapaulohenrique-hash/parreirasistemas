@@ -67,7 +67,7 @@ window.WmsUsuarios = (function () {
                                 autocomplete="off" autocorrect="off" autocapitalize="off">
                         </div>
                         <div id="mu-senha-grupo">
-                            <label class="form-label">Senha *</label>
+                            <label class="form-label" id="mu-senha-label">Senha *</label>
                             <input type="password" id="mu-senha" class="form-control" placeholder="Mínimo 6 caracteres">
                         </div>
                         <div>
@@ -196,6 +196,9 @@ window.WmsUsuarios = (function () {
         document.getElementById('mu-login').readOnly = false;
         document.getElementById('mu-login-grupo').style.display = 'block';
         document.getElementById('mu-senha').value = '';
+        document.getElementById('mu-senha').placeholder = 'Mínimo 6 caracteres';
+        const lblSenha = document.getElementById('mu-senha-label');
+        if (lblSenha) lblSenha.textContent = 'Senha *';
         document.getElementById('mu-role').value = 'operator';
         document.getElementById('mu-pin').value = '';
         document.getElementById('mu-maxdata-id').value = '';
@@ -221,7 +224,11 @@ window.WmsUsuarios = (function () {
         document.getElementById('mu-maxdata-id').value = u.maxdataId || '';
         if (document.getElementById('mu-funcao-op')) document.getElementById('mu-funcao-op').value = u.funcaoOperacional || 'geral';
         document.getElementById('mu-ativo').checked = u.ativo;
-        document.getElementById('mu-senha-grupo').style.display = 'none';
+        document.getElementById('mu-senha').value = '';
+        document.getElementById('mu-senha').placeholder = 'Deixe em branco para manter a atual';
+        const lblSenha = document.getElementById('mu-senha-label');
+        if (lblSenha) lblSenha.textContent = 'Nova Senha (opcional)';
+        document.getElementById('mu-senha-grupo').style.display = 'block';
         document.getElementById('mu-ativo-grupo').style.display = 'flex';
         document.getElementById('mu-erro').style.display = 'none';
         document.getElementById('modal-usuario').style.display = 'flex';
@@ -282,7 +289,11 @@ window.WmsUsuarios = (function () {
                 });
             } else {
                 // ATUALIZAR
-                await ParreiraAuth.atualizarUsuario(tenantId, uid, { nome, role, pin, ativo, funcaoOperacional, ...(maxdataId ? { maxdataId } : {}) });
+                await ParreiraAuth.atualizarUsuario(tenantId, uid, {
+                    nome, role, pin, ativo, funcaoOperacional,
+                    ...(senha ? { senha } : {}),
+                    ...(maxdataId ? { maxdataId } : {})
+                });
             }
 
             fecharModal();
