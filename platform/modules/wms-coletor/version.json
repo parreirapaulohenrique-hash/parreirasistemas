@@ -1,5 +1,5 @@
 {
-  "version": "3.23.17",
-  "build": 168,
-  "last_change": "2026-12-08: Leitor de endereço usa ZXing + formatsToSupport (Code128/Code39/QR) e área horizontal de 95% para ler etiquetas como P.OA.1.2"
+  "version": "3.23.18",
+  "build": 169,
+  "last_change": "2026-12-08: Inventário Coletor — troca nomenclatura 'vão' por 'endereço' e deixa campo de quantidade em branco ao bipar produto"
 }

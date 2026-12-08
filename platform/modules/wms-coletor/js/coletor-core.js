@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.17';
+const COLETOR_VERSION = '3.23.18';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -784,7 +784,7 @@ window.startCameraScanner = function (targetInputId = null) {
         ? {
             titulo: 'Leitor de Endereço (Inventário)',
             texto: 'Aponte para o <strong>QR Code</strong> ou <strong>Código de Barras</strong> da etiqueta do endereço.',
-            dica: '💡 Dica: Bipe a etiqueta da viga/vão (ex.: 01-01-0101) para iniciar a contagem.',
+            dica: '💡 Dica: Bipe a etiqueta do endereço (ex.: P.OA.1.2) para iniciar a contagem.',
             promptMsg: 'Digite o código do endereço (ex: 01-01-0101):'
         }
         : isInvProd

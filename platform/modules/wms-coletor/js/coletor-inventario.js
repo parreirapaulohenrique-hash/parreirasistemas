@@ -82,7 +82,7 @@ window.ColetorInventario = (function () {
                     </label>
                     <div style="display:flex;gap:.5rem;">
                         <input id="inv-endereco-inp" type="text" class="m-input" 
-                            placeholder="Rua-Módulo-Nível-Vão..." 
+                            placeholder="Ex: P.OA.1.2 ou Rua-Módulo-Nível..." 
                             style="font-family:monospace;font-weight:700;font-size:.9rem;text-transform:uppercase;"
                             onkeydown="if(event.key==='Enter') window.ColetorInventario.selecionarEnderecoManual()">
                         <button class="m-btn m-btn-primary" onclick="window.ColetorInventario.selecionarEnderecoManual()"
@@ -110,7 +110,7 @@ window.ColetorInventario = (function () {
                         </div>
                         <button onclick="window.ColetorInventario.trocarEndereco()" 
                             style="background:rgba(255,255,255,.1);color:white;border:none;padding:.35rem .65rem;border-radius:6px;font-size:.72rem;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:.25rem;">
-                            <span class="material-icons-round" style="font-size:.85rem;">swap_horiz</span> Trocar Vão
+                            <span class="material-icons-round" style="font-size:.85rem;">swap_horiz</span> Trocar Endereço
                         </button>
                     </div>
                 `}
@@ -147,7 +147,7 @@ window.ColetorInventario = (function () {
                 <div class="m-card" style="margin-bottom:1rem;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;">
                         <span style="font-weight:700;font-size:.82rem;color:var(--text-secondary);">
-                            Peças neste Vão (${_itensNoVao.length})
+                            Peças neste Endereço (${_itensNoVao.length})
                         </span>
                         <span style="font-size:.78rem;font-weight:700;color:#10b981;">
                             Total: ${_itensNoVao.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0)} un
@@ -157,7 +157,7 @@ window.ColetorInventario = (function () {
                     <div id="inv-itens-list">
                         ${_itensNoVao.length === 0 ? `
                             <div style="text-align:center;padding:1.2rem;color:var(--text-secondary);font-size:.78rem;">
-                                Nenhuma peça adicionada neste vão ainda.<br>
+                                Nenhuma peça adicionada neste endereço ainda.<br>
                                 Aponte o leitor para a primeira peça.
                             </div>
                         ` : `
@@ -192,7 +192,7 @@ window.ColetorInventario = (function () {
                         <div style="margin-top:1rem;display:flex;gap:.5rem;">
                             <button class="m-btn m-btn-success" onclick="window.ColetorInventario.concluirVao()"
                                 style="flex:1;font-weight:800;font-size:.85rem;padding:.75rem;">
-                                <span class="material-icons-round">check_circle</span> Concluir Vão e Próximo
+                                <span class="material-icons-round">check_circle</span> Concluir Endereço e Próximo
                             </button>
                         </div>
                     ` : ''}
@@ -235,7 +235,7 @@ window.ColetorInventario = (function () {
         const inp = document.getElementById('inv-endereco-inp');
         const end = (inp?.value || '').trim().toUpperCase();
         if (!end) {
-            showToast('Informe o endereço do vão', 'warning');
+            showToast('Informe o endereço', 'warning');
             return;
         }
 
@@ -272,7 +272,7 @@ window.ColetorInventario = (function () {
 
     function trocarEndereco() {
         if (_itensNoVao.length > 0) {
-            if (!confirm(`Existem ${_itensNoVao.length} itens registrados neste vão. Deseja salvar antes de trocar?`)) {
+            if (!confirm(`Existem ${_itensNoVao.length} itens registrados neste endereço. Deseja salvar antes de trocar?`)) {
                 _currentEndereco = null;
                 _itensNoVao = [];
                 render();
@@ -410,7 +410,7 @@ window.ColetorInventario = (function () {
 
                     <div style="display:flex;align-items:center;gap:.5rem;margin-top:.6rem;">
                         <button onclick="window.ColetorInventario.ajustarQtdConfirm(-1)" style="width:34px;height:34px;border-radius:6px;background:rgba(255,255,255,.1);border:none;color:white;font-size:1.1rem;cursor:pointer;">-</button>
-                        <input id="inv-qtd-confirm" type="number" value="${produto.fatorEmbalagem > 1 ? produto.fatorEmbalagem : 1}" min="1" 
+                        <input id="inv-qtd-confirm" type="number" value="${produto.fatorEmbalagem > 1 ? produto.fatorEmbalagem : ''}" placeholder="Qtd" min="1" 
                             style="flex:1;text-align:center;font-size:1.1rem;font-weight:700;padding:.4rem;border-radius:6px;background:#0f172a;color:white;border:1px solid #38bdf8;"
                             onkeydown="if(event.key==='Enter') window.ColetorInventario.confirmarInclusaoItem()">
                         <button onclick="window.ColetorInventario.ajustarQtdConfirm(1)" style="width:34px;height:34px;border-radius:6px;background:rgba(255,255,255,.1);border:none;color:white;font-size:1.1rem;cursor:pointer;">+</button>
@@ -437,7 +437,7 @@ window.ColetorInventario = (function () {
     function ajustarQtdConfirm(delta) {
         const inp = document.getElementById('inv-qtd-confirm');
         if (!inp) return;
-        let v = parseInt(inp.value, 10) || 1;
+        let v = parseInt(inp.value, 10) || 0;
         v = Math.max(1, v + delta);
         inp.value = v;
     }
@@ -452,7 +452,12 @@ window.ColetorInventario = (function () {
     function confirmarInclusaoItem() {
         if (!_ultimoProdutoIdentificado) return;
         const inp = document.getElementById('inv-qtd-confirm');
-        const qtd = parseInt(inp?.value, 10) || 1;
+        const qtd = parseInt(inp?.value, 10);
+        if (!qtd || qtd < 1) {
+            showToast('Informe a quantidade contada', 'warning');
+            if (inp) inp.focus();
+            return;
+        }
 
         const existente = _itensNoVao.find(i => i.sku === _ultimoProdutoIdentificado.sku);
         if (existente) {
@@ -466,7 +471,7 @@ window.ColetorInventario = (function () {
             });
         }
 
-        showToast(`${qtd}x ${_ultimoProdutoIdentificado.sku} adicionado ao vão`, 'success');
+        showToast(`${qtd}x ${_ultimoProdutoIdentificado.sku} adicionado ao endereço`, 'success');
         if (window.Feedback) {
             window.Feedback.beep('success');
             window.Feedback.flash('success');
@@ -504,7 +509,7 @@ window.ColetorInventario = (function () {
         }
 
         const qtdTotal = _itensNoVao.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
-        showToast(`✔ Vão ${_currentEndereco} salvo e sincronizado na Nuvem! (${qtdTotal} un)`, 'success');
+        showToast(`✔ Endereço ${_currentEndereco} salvo e sincronizado na Nuvem! (${qtdTotal} un)`, 'success');
         if (window.Feedback) window.Feedback.beep('success');
 
         _currentEndereco = null;
@@ -523,7 +528,7 @@ window.ColetorInventario = (function () {
                 <div class="m-card" style="margin-top:.75rem;border-left:3px solid #f59e0b;">
                     <div style="font-weight:700;font-size:.82rem;color:#f59e0b;margin-bottom:.5rem;display:flex;align-items:center;gap:.35rem;">
                         <span class="material-icons-round" style="font-size:1rem;">history</span>
-                        Últimos Vãos Inventariados (Correção / Estorno)
+                        Últimos Endereços Inventariados (Correção / Estorno)
                     </div>
                     <div style="display:flex;flex-direction:column;gap:.4rem;">
                         ${recentes.map((l, idx) => `
