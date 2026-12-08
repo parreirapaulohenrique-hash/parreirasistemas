@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.19';
+const COLETOR_VERSION = '3.23.20';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -1054,48 +1054,106 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
         clearInterval(window._nativeBarcodeTimer);
         window._nativeBarcodeTimer = null;
     }
-    if (typeof window.BarcodeDetector === 'undefined' || !videoElem) return;
-    let detector;
-    try {
-        detector = new window.BarcodeDetector({
-            formats: ['code_128', 'code_39', 'code_93', 'codabar', 'ean_13', 'ean_8', 'itf', 'qr_code', 'data_matrix']
-        });
-    } catch (_) {
-        try { detector = new window.BarcodeDetector(); } catch (_2) { return; }
+    if (!videoElem) return;
+
+    let detector = null;
+    if (typeof window.BarcodeDetector !== 'undefined') {
+        try {
+            detector = new window.BarcodeDetector({
+                formats: ['code_128', 'code_39', 'code_93', 'codabar', 'ean_13', 'ean_8', 'itf', 'qr_code', 'data_matrix']
+            });
+        } catch (_) {
+            try { detector = new window.BarcodeDetector(); } catch (_2) { detector = null; }
+        }
     }
+
+    const hasQuagga = typeof window.Quagga !== 'undefined' && typeof window.Quagga.decodeSingle === 'function';
+    if (!detector && !hasQuagga) return;
+
+    const offCanvas = document.createElement('canvas');
+    const offCtx = offCanvas.getContext('2d');
+    let lastQuaggaCode = '';
+    let lastQuaggaAt = 0;
     let busy = false;
+
     window._nativeBarcodeTimer = setInterval(async () => {
         if (busy || !document.getElementById('cameraScannerModal')) return;
-        if (videoElem.readyState < 2 || !videoElem.videoWidth) return;
+        if (videoElem.readyState < 2 || !videoElem.videoWidth || !videoElem.videoHeight) return;
         busy = true;
         try {
-            const codes = await detector.detect(videoElem);
-            if (codes && codes.length) {
-                const cx = videoElem.videoWidth / 2;
-                const cy = videoElem.videoHeight / 2;
-                // Prioriza códigos próximos ao centro (linha vermelha) e, para endereço, evita EANs numéricos
-                const sorted = [...codes].sort((a, b) => {
-                    if (isEndereco) {
-                        const aEan = /^\d{8,14}$/.test((a.rawValue || '').trim()) ? 1 : 0;
-                        const bEan = /^\d{8,14}$/.test((b.rawValue || '').trim()) ? 1 : 0;
-                        if (aEan !== bEan) return aEan - bEan;
+            // 1. Tenta BarcodeDetector nativo (se disponível)
+            if (detector) {
+                const codes = await detector.detect(videoElem);
+                if (codes && codes.length) {
+                    const cx = videoElem.videoWidth / 2;
+                    const cy = videoElem.videoHeight / 2;
+                    const sorted = [...codes].sort((a, b) => {
+                        if (isEndereco) {
+                            const aEan = /^\d{8,14}$/.test((a.rawValue || '').trim()) ? 1 : 0;
+                            const bEan = /^\d{8,14}$/.test((b.rawValue || '').trim()) ? 1 : 0;
+                            if (aEan !== bEan) return aEan - bEan;
+                        }
+                        const ba = a.boundingBox || { x: cx, y: cy, width: 0, height: 0 };
+                        const bb = b.boundingBox || { x: cx, y: cy, width: 0, height: 0 };
+                        const da = Math.hypot((ba.x + ba.width / 2) - cx, (ba.y + ba.height / 2) - cy);
+                        const db = Math.hypot((bb.x + bb.width / 2) - cx, (bb.y + bb.height / 2) - cy);
+                        return da - db;
+                    });
+                    const pick = sorted.find(c => c.rawValue && (!isEndereco || !/^\d{8,14}$/.test(c.rawValue.trim())));
+                    if (pick && pick.rawValue) {
+                        clearInterval(window._nativeBarcodeTimer);
+                        window._nativeBarcodeTimer = null;
+                        onCameraCodeDetected(pick.rawValue);
+                        return;
                     }
-                    const ba = a.boundingBox || { x: cx, y: cy, width: 0, height: 0 };
-                    const bb = b.boundingBox || { x: cx, y: cy, width: 0, height: 0 };
-                    const da = Math.hypot((ba.x + ba.width / 2) - cx, (ba.y + ba.height / 2) - cy);
-                    const db = Math.hypot((bb.x + bb.width / 2) - cx, (bb.y + bb.height / 2) - cy);
-                    return da - db;
-                });
-                const pick = sorted.find(c => c.rawValue && (!isEndereco || !/^\d{8,14}$/.test(c.rawValue.trim())));
-                if (pick && pick.rawValue) {
-                    clearInterval(window._nativeBarcodeTimer);
-                    window._nativeBarcodeTimer = null;
-                    onCameraCodeDetected(pick.rawValue);
                 }
             }
+
+            // 2. Fallback especialista 1D (Quagga2) na faixa central da linha vermelha (Code 128 / Code 39 / EAN)
+            if (hasQuagga && offCtx) {
+                const vw = videoElem.videoWidth;
+                const vh = videoElem.videoHeight;
+                const cropY = isEndereco ? Math.floor(vh * 0.25) : Math.floor(vh * 0.15);
+                const cropH = isEndereco ? Math.floor(vh * 0.50) : Math.floor(vh * 0.70);
+                offCanvas.width = vw;
+                offCanvas.height = cropH;
+                offCtx.drawImage(videoElem, 0, cropY, vw, cropH, 0, 0, vw, cropH);
+                const dataUrl = offCanvas.toDataURL('image/jpeg', 0.92);
+
+                await new Promise(resolve => {
+                    window.Quagga.decodeSingle({
+                        src: dataUrl,
+                        numOfWorkers: 0,
+                        locate: true,
+                        inputStream: { size: vw },
+                        decoder: {
+                            readers: isEndereco
+                                ? ['code_128_reader', 'code_39_reader', 'code_93_reader', 'codabar_reader', 'i2of5_reader']
+                                : ['ean_reader', 'ean_8_reader', 'code_128_reader', 'code_39_reader', 'i2of5_reader']
+                        }
+                    }, function (res) {
+                        const code = (res && res.codeResult && res.codeResult.code) ? res.codeResult.code.trim() : '';
+                        if (code && code.length >= 3 && (!isEndereco || !/^\d{8,14}$/.test(code))) {
+                            const now = Date.now();
+                            // Confirma 2 leituras iguais em até 1.5s ou confiança alta para evitar falso positivo
+                            const errs = (res.codeResult.decodedCodes || []).filter(d => typeof d.error === 'number').map(d => d.error);
+                            const avgErr = errs.length ? errs.reduce((s, e) => s + e, 0) / errs.length : 1;
+                            if (avgErr < 0.14 || (code === lastQuaggaCode && (now - lastQuaggaAt) < 1500)) {
+                                clearInterval(window._nativeBarcodeTimer);
+                                window._nativeBarcodeTimer = null;
+                                onCameraCodeDetected(code);
+                            } else {
+                                lastQuaggaCode = code;
+                                lastQuaggaAt = now;
+                            }
+                        }
+                        resolve();
+                    });
+                });
+            }
         } catch (_) { }
-        busy = false;
-    }, 220);
+        finally { busy = false; }
+    }, 260);
 }
 
 function _onCameraStartedSuccess() {

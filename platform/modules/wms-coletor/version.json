@@ -1,5 +1,5 @@
 {
-  "version": "3.23.19",
-  "build": 170,
-  "last_change": "2026-12-08: Leitor duplo paralelo (ZXing + BarcodeDetector nativo HD priorizando centro/não-EAN) para etiquetas Code128/Code39 de endereço"
+  "version": "3.23.20",
+  "build": 171,
+  "last_change": "2026-12-08: Adiciona motor Quagga2 especializado em Code 128/Code 39 em paralelo ao ZXing e BarcodeDetector para etiquetas de endereço"
 }
