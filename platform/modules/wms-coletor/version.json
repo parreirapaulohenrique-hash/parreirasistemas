@@ -1,5 +1,5 @@
 {
-  "version": "3.23.21",
-  "build": 172,
-  "last_change": "2026-12-08: Carregamento assíncrono com fallback de CDN (jsDelivr/unpkg) para evitar alerta 'Carregando biblioteca do leitor'"
+  "version": "3.23.22",
+  "build": 173,
+  "last_change": "2026-12-08: Câmera Full-HD direta (1920x1080) para endereços com Quagga2 halfSample:false, corrige Trocar Lente (_startCameraWithDevice ausente) e Lanterna direta no track do vídeo"
 }
