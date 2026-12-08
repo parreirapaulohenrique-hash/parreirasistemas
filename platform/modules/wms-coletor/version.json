@@ -1,5 +1,5 @@
 {
-  "version": "3.23.24",
-  "build": 175,
-  "last_change": "2026-12-08: Câmera como 1ª opção automática (Inventário, Armazenar, Separar/Coleta e Conferência) com digitação como 2ª opção"
+  "version": "3.23.25",
+  "build": 176,
+  "last_change": "2026-12-08: Amplia bloqueio de códigos numéricos de produto/caixa (8+ dígitos, ex: 22 dígitos) no campo Endereço"
 }

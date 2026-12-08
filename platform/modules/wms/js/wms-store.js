@@ -655,7 +655,7 @@ window.WmsStore = (function () {
             const idx = addrs.findIndex(a => (a.id || a.address || a.codigo || '').trim().toUpperCase() === endNorm);
             if (idx >= 0) {
                 // Se for código numérico longo (ex: EAN bipado por engano) sem cadastro real, remove do mapa
-                if (/^\d{8,14}$/.test(endNorm)) {
+                if (/^\d{8,}$/.test(endNorm)) {
                     addrs.splice(idx, 1);
                 } else {
                     addrs[idx].status = 'LIVRE';

@@ -242,7 +242,7 @@ window.ColetorInventario = (function () {
         // Impede que código de barras de produto (ex: EAN-13) seja aceito por engano como Endereço
         const ehCadastrado = _isEnderecoCadastrado(end);
         if (!ehCadastrado) {
-            const pareceEan = /^\d{8,14}$/.test(end);
+            const pareceEan = /^\d{8,}$/.test(end);
             const prodLocal = _localizarProduto(end);
             let ehProduto = pareceEan || (prodLocal && prodLocal.fabricante !== 'N/I');
             if (!ehProduto && window.WmsErpCatalog && typeof window.WmsErpCatalog.findByCode === 'function') {

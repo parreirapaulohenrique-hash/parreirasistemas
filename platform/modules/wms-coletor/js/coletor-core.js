@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.24';
+const COLETOR_VERSION = '3.23.25';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -1181,8 +1181,8 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
                     const cy = videoElem.videoHeight / 2;
                     const sorted = [...codes].sort((a, b) => {
                         if (isEndereco) {
-                            const aEan = /^\d{8,14}$/.test((a.rawValue || '').trim()) ? 1 : 0;
-                            const bEan = /^\d{8,14}$/.test((b.rawValue || '').trim()) ? 1 : 0;
+                            const aEan = /^\d{8,}$/.test((a.rawValue || '').trim()) ? 1 : 0;
+                            const bEan = /^\d{8,}$/.test((b.rawValue || '').trim()) ? 1 : 0;
                             if (aEan !== bEan) return aEan - bEan;
                         }
                         const ba = a.boundingBox || { x: cx, y: cy, width: 0, height: 0 };
@@ -1191,7 +1191,7 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
                         const db = Math.hypot((bb.x + bb.width / 2) - cx, (bb.y + bb.height / 2) - cy);
                         return da - db;
                     });
-                    const pick = sorted.find(c => c.rawValue && (!isEndereco || !/^\d{8,14}$/.test(c.rawValue.trim())));
+                    const pick = sorted.find(c => c.rawValue && (!isEndereco || !/^\d{8,}$/.test(c.rawValue.trim())));
                     if (pick && pick.rawValue) {
                         clearInterval(window._nativeBarcodeTimer);
                         window._nativeBarcodeTimer = null;
@@ -1232,7 +1232,7 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
                             const file = new File([blob], 'frame.jpg', { type: 'image/jpeg' });
                             const zCode = await window._zxingFileScanner.scanFile(file, false).catch(() => '');
                             const cleanZ = (zCode || '').trim();
-                            if (cleanZ && (!isEndereco || !/^\d{8,14}$/.test(cleanZ))) {
+                            if (cleanZ && (!isEndereco || !/^\d{8,}$/.test(cleanZ))) {
                                 clearInterval(window._nativeBarcodeTimer);
                                 window._nativeBarcodeTimer = null;
                                 onCameraCodeDetected(cleanZ);
@@ -1259,7 +1259,7 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
                             }
                         }, function (res) {
                             const code = (res && res.codeResult && res.codeResult.code) ? res.codeResult.code.trim() : '';
-                            if (code && code.length >= 3 && (!isEndereco || !/^\d{8,14}$/.test(code))) {
+                            if (code && code.length >= 3 && (!isEndereco || !/^\d{8,}$/.test(code))) {
                                 const now = Date.now();
                                 const errs = (res.codeResult.decodedCodes || []).filter(d => typeof d.error === 'number').map(d => d.error);
                                 const avgErr = errs.length ? errs.reduce((s, e) => s + e, 0) / errs.length : 1;
