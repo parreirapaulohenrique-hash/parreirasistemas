@@ -1,6 +1,6 @@
 {
-  "version": "2.12.2",
+  "version": "2.12.3",
   "date": "2026-12-08",
-  "build": "20261208-1604",
-  "last_change": "Grid padrão WMS: linha de títulos separada por colunas e ordenação crescente/decrescente clicável em todas as colunas de todas as abas (WmsGridFilters)"
+  "build": "20261208-1632",
+  "last_change": "Grid padrão WMS: cabeçalho (títulos + filtros) fixo (sticky) ao rolar a lista em todas as abas"
 }

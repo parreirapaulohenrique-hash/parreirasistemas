@@ -154,6 +154,25 @@ window.WmsGridFilters = (function () {
         const ths = [...headerRow.querySelectorAll('th')];
         thead.classList.add('wms-grid-thead');
 
+        // Garante container com rolagem própria para que o thead (títulos + filtros) fique fixo ao rolar
+        const parent = table.parentElement;
+        if (parent && !parent.classList.contains('wms-grid-scroll-wrap')) {
+            const isDedicatedWrap = parent.tagName === 'DIV' && (
+                (parent.getAttribute('style') || '').toLowerCase().includes('overflow') ||
+                parent.classList.contains('table-responsive') ||
+                parent.classList.contains('table-container')
+            ) && !parent.classList.contains('card') && !parent.classList.contains('card-body');
+
+            if (isDedicatedWrap) {
+                parent.classList.add('wms-grid-scroll-wrap');
+            } else {
+                const wrap = document.createElement('div');
+                wrap.className = 'wms-grid-scroll-wrap';
+                parent.insertBefore(wrap, table);
+                wrap.appendChild(table);
+            }
+        }
+
         const filterTr = document.createElement('tr');
         filterTr.className = 'wms-filter-row';
 
