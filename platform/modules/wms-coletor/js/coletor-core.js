@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.18';
+const COLETOR_VERSION = '3.23.19';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -949,10 +949,10 @@ async function _initCameraInstance() {
         fps: 20,
         qrbox: function (viewfinderWidth, viewfinderHeight) {
             const w = isEnderecoTarget
-                ? Math.floor(viewfinderWidth * 0.95)
+                ? Math.floor(viewfinderWidth * 0.96)
                 : Math.floor(Math.min(viewfinderWidth * 0.92, 360));
             const h = isEnderecoTarget
-                ? Math.floor(Math.min(viewfinderHeight * 0.34, 120))
+                ? Math.floor(Math.min(viewfinderHeight * 0.36, 130))
                 : Math.floor(Math.min(viewfinderHeight * 0.6, 220));
             return { width: Math.max(w, 220), height: Math.max(h, 100) };
         }
@@ -1049,12 +1049,61 @@ function _exibirErroPermissao(err) {
     setTimeout(() => { try { t.remove(); } catch (_) { } }, 7000);
 }
 
+function _startNativeBarcodeLoop(videoElem, isEndereco) {
+    if (window._nativeBarcodeTimer) {
+        clearInterval(window._nativeBarcodeTimer);
+        window._nativeBarcodeTimer = null;
+    }
+    if (typeof window.BarcodeDetector === 'undefined' || !videoElem) return;
+    let detector;
+    try {
+        detector = new window.BarcodeDetector({
+            formats: ['code_128', 'code_39', 'code_93', 'codabar', 'ean_13', 'ean_8', 'itf', 'qr_code', 'data_matrix']
+        });
+    } catch (_) {
+        try { detector = new window.BarcodeDetector(); } catch (_2) { return; }
+    }
+    let busy = false;
+    window._nativeBarcodeTimer = setInterval(async () => {
+        if (busy || !document.getElementById('cameraScannerModal')) return;
+        if (videoElem.readyState < 2 || !videoElem.videoWidth) return;
+        busy = true;
+        try {
+            const codes = await detector.detect(videoElem);
+            if (codes && codes.length) {
+                const cx = videoElem.videoWidth / 2;
+                const cy = videoElem.videoHeight / 2;
+                // Prioriza códigos próximos ao centro (linha vermelha) e, para endereço, evita EANs numéricos
+                const sorted = [...codes].sort((a, b) => {
+                    if (isEndereco) {
+                        const aEan = /^\d{8,14}$/.test((a.rawValue || '').trim()) ? 1 : 0;
+                        const bEan = /^\d{8,14}$/.test((b.rawValue || '').trim()) ? 1 : 0;
+                        if (aEan !== bEan) return aEan - bEan;
+                    }
+                    const ba = a.boundingBox || { x: cx, y: cy, width: 0, height: 0 };
+                    const bb = b.boundingBox || { x: cx, y: cy, width: 0, height: 0 };
+                    const da = Math.hypot((ba.x + ba.width / 2) - cx, (ba.y + ba.height / 2) - cy);
+                    const db = Math.hypot((bb.x + bb.width / 2) - cx, (bb.y + bb.height / 2) - cy);
+                    return da - db;
+                });
+                const pick = sorted.find(c => c.rawValue && (!isEndereco || !/^\d{8,14}$/.test(c.rawValue.trim())));
+                if (pick && pick.rawValue) {
+                    clearInterval(window._nativeBarcodeTimer);
+                    window._nativeBarcodeTimer = null;
+                    onCameraCodeDetected(pick.rawValue);
+                }
+            }
+        } catch (_) { }
+        busy = false;
+    }, 220);
+}
+
 function _onCameraStartedSuccess() {
     const isEndereco = window._cameraTargetInputId === 'inv-endereco-inp';
     _updateCameraStatus(isEndereco
         ? 'Centralize a etiqueta do ENDEREÇO na linha vermelha'
         : 'Câmera ativa — centralize o código na linha vermelha');
-    // Forçar atributos essenciais de reprodução + foco contínuo HD para códigos de barras densos
+    // Forçar atributos essenciais de reprodução + foco contínuo HD + leitor nativo paralelo
     setTimeout(() => {
         const videoElem = document.querySelector('#cameraScannerReader video');
         if (videoElem) {
@@ -1075,6 +1124,7 @@ function _onCameraStartedSuccess() {
                     }).catch(() => { });
                 }
             } catch (_) { }
+            _startNativeBarcodeLoop(videoElem, isEndereco);
         }
     }, 150);
 }
@@ -1115,7 +1165,14 @@ window.promptManualChaveInput = function () {
 };
 
 window.stopCameraScanner = function () {
-    if (window._cameraInitTimeout) clearTimeout(window._cameraInitTimeout);
+    if (window._cameraInitTimeout) {
+        clearTimeout(window._cameraInitTimeout);
+        window._cameraInitTimeout = null;
+    }
+    if (window._nativeBarcodeTimer) {
+        clearInterval(window._nativeBarcodeTimer);
+        window._nativeBarcodeTimer = null;
+    }
 
     // 1. Libera tracks de vídeo imediatamente e fecha o modal (síncrono)
     const modal = document.getElementById('cameraScannerModal');

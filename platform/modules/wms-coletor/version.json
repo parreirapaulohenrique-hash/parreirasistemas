@@ -1,5 +1,5 @@
 {
-  "version": "3.23.18",
-  "build": 169,
-  "last_change": "2026-12-08: Inventário Coletor — troca nomenclatura 'vão' por 'endereço' e deixa campo de quantidade em branco ao bipar produto"
+  "version": "3.23.19",
+  "build": 170,
+  "last_change": "2026-12-08: Leitor duplo paralelo (ZXing + BarcodeDetector nativo HD priorizando centro/não-EAN) para etiquetas Code128/Code39 de endereço"
 }
