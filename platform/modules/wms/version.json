@@ -1,6 +1,6 @@
 {
-  "version": "2.11.1",
+  "version": "2.12.0",
   "date": "2026-12-08",
-  "build": "20261208-1352",
-  "last_change": "Fix: Habilitada redefinição de senha no modal Editar Usuário (wms-usuarios.js) para usuários importados do MaxData"
+  "build": "20261208-1445",
+  "last_change": "Padrão universal de filtros livres por coluna em todas as grids do WMS (WmsGridFilters + wms.css) seguindo o modelo .filter-input do Despacho Logístico, com normalização de acentos e botão rápido Limpar"
 }
