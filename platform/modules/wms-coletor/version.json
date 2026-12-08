@@ -1,5 +1,5 @@
 {
-  "version": "3.23.20",
-  "build": 171,
-  "last_change": "2026-12-08: Adiciona motor Quagga2 especializado em Code 128/Code 39 em paralelo ao ZXing e BarcodeDetector para etiquetas de endereço"
+  "version": "3.23.21",
+  "build": 172,
+  "last_change": "2026-12-08: Carregamento assíncrono com fallback de CDN (jsDelivr/unpkg) para evitar alerta 'Carregando biblioteca do leitor'"
 }

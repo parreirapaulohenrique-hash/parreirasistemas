@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.20';
+const COLETOR_VERSION = '3.23.21';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -865,12 +865,41 @@ window.startCameraScanner = function (targetInputId = null) {
     modal.style.display = 'flex';
 
     if (typeof Html5Qrcode === 'undefined') {
-        alert('Carregando biblioteca do leitor... Tente novamente em 2 segundos.');
+        _updateCameraStatus('Carregando biblioteca do leitor...');
+        _loadScriptWithFallback([
+            'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js',
+            'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'
+        ]).then(() => {
+            if (typeof Html5Qrcode !== 'undefined') {
+                _initCameraInstance();
+            } else {
+                _exibirErroPermissao({ name: 'LoadError' });
+            }
+        }).catch(() => {
+            _exibirErroPermissao({ name: 'NetworkError' });
+        });
         return;
     }
 
     _initCameraInstance();
 };
+
+function _loadScriptWithFallback(urls) {
+    return new Promise((resolve, reject) => {
+        let idx = 0;
+        function tryNext() {
+            if (typeof Html5Qrcode !== 'undefined') { resolve(); return; }
+            if (idx >= urls.length) { reject(new Error('Falha ao carregar leitor')); return; }
+            const s = document.createElement('script');
+            s.src = urls[idx++];
+            s.async = true;
+            s.onload = () => resolve();
+            s.onerror = () => tryNext();
+            document.head.appendChild(s);
+        }
+        tryNext();
+    });
+}
 
 function _updateCameraStatus(text) {
     const b = document.getElementById('cameraStatusBadge');
