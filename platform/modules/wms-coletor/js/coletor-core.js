@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.27';
+const COLETOR_VERSION = '3.23.28';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -773,6 +773,10 @@ window._cameraDevicesList = [];
 window._cameraCurrentIndex = 0;
 
 window.startCameraScanner = function (targetInputId = null) {
+    if ((!targetInputId || targetInputId === 'scannerInput') && typeof currentScreen !== 'undefined' && currentScreen === 'inventario') {
+        if (document.getElementById('inv-endereco-inp')) targetInputId = 'inv-endereco-inp';
+        else if (document.getElementById('inv-produto-inp')) targetInputId = 'inv-produto-inp';
+    }
     window._cameraTargetInputId = targetInputId;
 
     // Orientação contextual da câmera (Inventário, Endereço, Produto, Recebimento NF-e)

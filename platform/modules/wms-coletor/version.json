@@ -1,5 +1,5 @@
 {
-  "version": "3.23.27",
-  "build": 178,
-  "last_change": "2026-12-08: Exige confirmação dupla com erro baixo no Quagga2 e aplica filtro de números longos também no fallback Html5Qrcode"
+  "version": "3.23.28",
+  "build": 179,
+  "last_change": "2026-12-08: Redireciona câmera da barra superior (scannerInput) para inv-endereco-inp / inv-produto-inp quando na tela de Inventário"
 }
