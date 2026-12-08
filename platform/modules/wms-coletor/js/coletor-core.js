@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.16';
+const COLETOR_VERSION = '3.23.17';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -918,25 +918,43 @@ async function _initCameraInstance() {
         readerEl.innerHTML = '';
     }
 
-    const createScanner = () => new Html5Qrcode("cameraScannerReader", {
-        experimentalFeatures: {
-            useBarCodeDetectorIfSupported: true
-        },
-        verbose: false
-    });
+    const isEnderecoTarget = window._cameraTargetInputId === 'inv-endereco-inp';
+    const formats1d2d = (typeof Html5QrcodeSupportedFormats !== 'undefined') ? [
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.CODE_93,
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.DATA_MATRIX,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.ITF
+    ] : undefined;
+
+    const createScanner = () => {
+        const opts = {
+            experimentalFeatures: {
+                // Para etiquetas Code 128 / Code 39 de endereço (ex: P.OA.1.2), ZXing decodifica melhor que BarcodeDetector nativo
+                useBarCodeDetectorIfSupported: !isEnderecoTarget
+            },
+            verbose: false
+        };
+        if (formats1d2d) opts.formatsToSupport = formats1d2d;
+        return new Html5Qrcode("cameraScannerReader", opts);
+    };
 
     const html5QrCode = createScanner();
     window._cameraScannerInstance = html5QrCode;
 
-    const isEnderecoTarget = window._cameraTargetInputId === 'inv-endereco-inp';
     const config = {
         fps: 20,
         qrbox: function (viewfinderWidth, viewfinderHeight) {
-            const w = Math.floor(Math.min(viewfinderWidth * 0.92, 360));
+            const w = isEnderecoTarget
+                ? Math.floor(viewfinderWidth * 0.95)
+                : Math.floor(Math.min(viewfinderWidth * 0.92, 360));
             const h = isEnderecoTarget
-                ? Math.floor(Math.min(viewfinderHeight * 0.28, 105))
+                ? Math.floor(Math.min(viewfinderHeight * 0.34, 120))
                 : Math.floor(Math.min(viewfinderHeight * 0.6, 220));
-            return { width: Math.max(w, 220), height: Math.max(h, 90) };
+            return { width: Math.max(w, 220), height: Math.max(h, 100) };
         }
     };
 
