@@ -1,5 +1,5 @@
 {
-  "version": "3.23.8",
-  "build": 159,
-  "last_change": "2026-12-08: Fix permissão de login no WMS Coletor para usuários do tenant com módulo 'wms' ou 'coletor' (auth.js)"
+  "version": "3.23.9",
+  "build": 160,
+  "last_change": "2026-12-08: Garante modulos ['wms','wms-coletor'] nos usuários importados/salvos no WMS (wms-usuarios.js) e força atualização do Service Worker no login do Coletor"
 }

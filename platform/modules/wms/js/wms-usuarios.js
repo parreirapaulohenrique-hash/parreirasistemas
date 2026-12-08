@@ -282,15 +282,17 @@ window.WmsUsuarios = (function () {
 
             if (!uid) {
                 // CRIAR
-                await ParreiraAuth.criarUsuario(tenantId, { nome, login, senha, role, pin });
+                await ParreiraAuth.criarUsuario(tenantId, { nome, login, senha, role, pin, modulos: ['wms', 'wms-coletor'] });
                 await ParreiraAuth.atualizarUsuario(tenantId, login.toLowerCase(), {
                     funcaoOperacional,
+                    modulos: ['wms', 'wms-coletor'],
                     ...(maxdataId ? { maxdataId } : {})
                 });
             } else {
                 // ATUALIZAR
                 await ParreiraAuth.atualizarUsuario(tenantId, uid, {
                     nome, role, pin, ativo, funcaoOperacional,
+                    modulos: ['wms', 'wms-coletor'],
                     ...(senha ? { senha } : {}),
                     ...(maxdataId ? { maxdataId } : {})
                 });
@@ -351,8 +353,12 @@ window.WmsUsuarios = (function () {
                 const existente = mapByLogin.get(login) || mapByNome.get(norm(nome));
                 if (existente) {
                     const key = existente.id || existente.login || existente.uid;
-                    if (Number(existente.maxdataId || 0) !== maxId) {
-                        await ParreiraAuth.atualizarUsuario(tenantId, key, { maxdataId: maxId });
+                    const precisaModulo = !Array.isArray(existente.modulos) || !existente.modulos.includes('wms-coletor');
+                    if (Number(existente.maxdataId || 0) !== maxId || precisaModulo) {
+                        await ParreiraAuth.atualizarUsuario(tenantId, key, {
+                            maxdataId: maxId,
+                            modulos: Array.from(new Set([...(existente.modulos || []), 'wms', 'wms-coletor']))
+                        });
                         atualizados++;
                     }
                 } else {
@@ -363,9 +369,10 @@ window.WmsUsuarios = (function () {
                         login,
                         senha: `max${maxId}123`,
                         role: 'operator',
-                        pin: String(maxId).padStart(4, '0').slice(-4)
+                        pin: String(maxId).padStart(4, '0').slice(-4),
+                        modulos: ['wms', 'wms-coletor']
                     });
-                    await ParreiraAuth.atualizarUsuario(tenantId, login, { maxdataId: maxId });
+                    await ParreiraAuth.atualizarUsuario(tenantId, login, { maxdataId: maxId, modulos: ['wms', 'wms-coletor'] });
                     novos++;
                 }
             }
