@@ -1,6 +1,6 @@
 {
-  "version": "2.12.1",
+  "version": "2.12.2",
   "date": "2026-12-08",
-  "build": "20261208-1546",
-  "last_change": "Multi-filial por usuário: Filial Padrão ao logar e Filiais Liberadas em Cadastros → Usuário (com extração automática do MaxData quando disponível), permitindo Matriz (emp 1) e Redenção (emp 5) operarem simultaneamente"
+  "build": "20261208-1604",
+  "last_change": "Grid padrão WMS: linha de títulos separada por colunas e ordenação crescente/decrescente clicável em todas as colunas de todas as abas (WmsGridFilters)"
 }

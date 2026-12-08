@@ -98,11 +98,61 @@ window.WmsGridFilters = (function () {
         }
     }
 
+    function _parseSortValue(text) {
+        const raw = String(text ?? '').trim();
+        if (!raw || raw === '-' || raw === '—') return { type: 'empty', val: '' };
+        // Data dd/mm/aaaa
+        const dm = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+        if (dm) return { type: 'num', val: Number(`${dm[3]}${dm[2]}${dm[1]}`) };
+        // Número puro, moeda ou ID numérico (#2, #3085, 1.250,50)
+        const numClean = raw.replace(/^#/, '').replace(/^R\$\s*/i, '').replace(/\./g, '').replace(',', '.').replace(/%$/, '').trim();
+        if (/^-?\d+(\.\d+)?$/.test(numClean)) {
+            return { type: 'num', val: Number(numClean) };
+        }
+        return { type: 'str', val: _norm(raw) };
+    }
+
+    function _sortTable(table, colIdx, dir) {
+        const tbody = table.querySelector('tbody');
+        if (!tbody) return;
+        const rows = [...tbody.querySelectorAll('tr')];
+        const dataRows = [];
+        const tailRows = [];
+        rows.forEach(tr => {
+            const cells = tr.querySelectorAll('td');
+            if (tr.classList.contains('wms-filter-empty') || (cells.length === 1 && cells[0].hasAttribute('colspan'))) {
+                tailRows.push(tr);
+            } else {
+                dataRows.push(tr);
+            }
+        });
+
+        dataRows.sort((a, b) => {
+            const ta = a.querySelectorAll('td')[colIdx]?.textContent || '';
+            const tb = b.querySelectorAll('td')[colIdx]?.textContent || '';
+            const pa = _parseSortValue(ta);
+            const pb = _parseSortValue(tb);
+            if (pa.type === 'empty' && pb.type !== 'empty') return 1;
+            if (pb.type === 'empty' && pa.type !== 'empty') return -1;
+            let cmp = 0;
+            if (pa.type === 'num' && pb.type === 'num') {
+                cmp = pa.val - pb.val;
+            } else {
+                cmp = String(ta).trim().localeCompare(String(tb).trim(), 'pt-BR', { numeric: true, sensitivity: 'base' });
+            }
+            return dir === 'desc' ? -cmp : cmp;
+        });
+
+        dataRows.forEach(tr => tbody.appendChild(tr));
+        tailRows.forEach(tr => tbody.appendChild(tr));
+    }
+
     function enhanceTable(table) {
         if (!_shouldEnhance(table)) return;
         const thead = table.querySelector('thead');
         const headerRow = thead.querySelector('tr');
         const ths = [...headerRow.querySelectorAll('th')];
+        thead.classList.add('wms-grid-thead');
 
         const filterTr = document.createElement('tr');
         filterTr.className = 'wms-filter-row';
@@ -114,6 +164,32 @@ window.WmsGridFilters = (function () {
             const fTh = document.createElement('th');
             if (_isFilterableHeader(th)) {
                 const label = th.textContent.trim();
+
+                // Torna o título da coluna clicável para ordenação (crescente / decrescente)
+                if (!th.dataset.wmsSortable) {
+                    th.dataset.wmsSortable = '1';
+                    th.classList.add('wms-sortable-th');
+                    th.title = `Ordenar por ${label}`;
+                    const ind = document.createElement('span');
+                    ind.className = 'wms-sort-ind';
+                    ind.textContent = '⇅';
+                    th.appendChild(ind);
+                    th.addEventListener('click', () => {
+                        const prevCol = Number(table.dataset.wmsSortCol ?? -1);
+                        const prevDir = table.dataset.wmsSortDir || '';
+                        const nextDir = (prevCol === idx && prevDir === 'asc') ? 'desc' : 'asc';
+                        table.dataset.wmsSortCol = String(idx);
+                        table.dataset.wmsSortDir = nextDir;
+                        ths.forEach((otherTh, oIdx) => {
+                            otherTh.classList.remove('wms-sort-asc', 'wms-sort-desc');
+                            const oInd = otherTh.querySelector('.wms-sort-ind');
+                            if (oInd) oInd.textContent = oIdx === idx ? (nextDir === 'asc' ? '▲' : '▼') : '⇅';
+                        });
+                        th.classList.add(nextDir === 'asc' ? 'wms-sort-asc' : 'wms-sort-desc');
+                        _sortTable(table, idx, nextDir);
+                    });
+                }
+
                 const inp = document.createElement('input');
                 inp.type = 'text';
                 inp.className = 'wms-filter-input';

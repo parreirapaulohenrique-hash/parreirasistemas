@@ -461,7 +461,40 @@ body {
     color: #94a3b8;
 }
 
-/* ===== PADRÃO DE FILTROS LIVRES POR COLUNA (inspirado no Despacho) ===== */
+/* ===== PADRÃO DE FILTROS LIVRES + ORDENAÇÃO POR COLUNA ===== */
+.wms-grid-thead th {
+    border-right: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.wms-grid-thead th:last-child {
+    border-right: none;
+}
+
+.wms-sortable-th {
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.wms-sortable-th:hover {
+    background: rgba(59, 130, 246, 0.12) !important;
+    color: var(--text-primary);
+}
+
+.wms-sort-ind {
+    display: inline-block;
+    margin-left: 5px;
+    font-size: 0.65rem;
+    opacity: 0.45;
+    vertical-align: middle;
+}
+
+.wms-sort-asc .wms-sort-ind,
+.wms-sort-desc .wms-sort-ind {
+    opacity: 1;
+    color: #38bdf8;
+}
+
 .wms-filter-row th {
     padding: 0.35rem 0.5rem !important;
     background: rgba(15, 23, 42, 0.55) !important;
