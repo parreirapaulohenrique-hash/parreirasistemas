@@ -468,16 +468,27 @@ body {
     position: relative;
 }
 
+.wms-grid-scroll-wrap > table {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+}
+
 .wms-grid-thead {
     position: sticky;
     top: 0;
     z-index: 15;
+    background: #151e30;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.wms-grid-thead tr {
+    background: #151e30;
 }
 
 .wms-grid-thead th {
     background: #151e30 !important;
     border-right: 1px solid rgba(148, 163, 184, 0.14);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
 }
 
 .wms-grid-thead th:last-child {

@@ -1,6 +1,6 @@
 {
-  "version": "2.12.3",
+  "version": "2.12.4",
   "date": "2026-12-08",
-  "build": "20261208-1632",
-  "last_change": "Grid padrão WMS: cabeçalho (títulos + filtros) fixo (sticky) ao rolar a lista em todas as abas"
+  "build": "20261208-1638",
+  "last_change": "Grid padrão WMS: elimina brecha de 1px entre linha de título e linha de filtro ao rolar (border-collapse: separate + border-spacing: 0)"
 }
