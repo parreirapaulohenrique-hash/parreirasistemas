@@ -198,6 +198,8 @@ window.ColetorInventario = (function () {
                     ` : ''}
                 </div>
             ` : ''}
+
+            ${_renderHistoricoRecente()}
         `;
 
         // Foco automático inteligente
@@ -212,13 +214,54 @@ window.ColetorInventario = (function () {
         }, 150);
     }
 
-    function selecionarEnderecoManual() {
+    function _isEnderecoCadastrado(end) {
+        const endNorm = (end || '').trim().toUpperCase();
+        if (!endNorm) return false;
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        try {
+            const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
+            const addrs = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
+            if (addrs.some(a => (a.id || a.address || a.codigo || '').trim().toUpperCase() === endNorm)) return true;
+        } catch (_) { }
+        try {
+            const cad = JSON.parse(localStorage.getItem('wms_cadastros' + suf) || localStorage.getItem('wms_cadastros') || '{}');
+            const ends = cad['enderecos'] || [];
+            if (ends.some(e => (e.codigo || e.id || e.endereco || '').trim().toUpperCase() === endNorm)) return true;
+        } catch (_) { }
+        return false;
+    }
+
+    async function selecionarEnderecoManual() {
         const inp = document.getElementById('inv-endereco-inp');
         const end = (inp?.value || '').trim().toUpperCase();
         if (!end) {
             showToast('Informe o endereço do vão', 'warning');
             return;
         }
+
+        // Impede que código de barras de produto (ex: EAN-13) seja aceito por engano como Endereço
+        const ehCadastrado = _isEnderecoCadastrado(end);
+        if (!ehCadastrado) {
+            const pareceEan = /^\d{8,14}$/.test(end);
+            const prodLocal = _localizarProduto(end);
+            let ehProduto = pareceEan || (prodLocal && prodLocal.fabricante !== 'N/I');
+            if (!ehProduto && window.WmsErpCatalog && typeof window.WmsErpCatalog.findByCode === 'function') {
+                try {
+                    const erp = await window.WmsErpCatalog.findByCode(end);
+                    if (erp) ehProduto = true;
+                } catch (_) { }
+            }
+            if (ehProduto) {
+                if (inp) inp.value = '';
+                if (window.Feedback) {
+                    window.Feedback.beep('error');
+                    window.Feedback.flash('error');
+                }
+                showToast(`⛔ "${end}" é código de PRODUTO, não Endereço! Bipe a etiqueta do endereço.`, 'error');
+                return;
+            }
+        }
+
         _currentEndereco = end;
         _tipoEndereco = _detectarTipoEndereco(end);
         _itensNoVao = [];
@@ -470,6 +513,62 @@ window.ColetorInventario = (function () {
         render();
     }
 
+    function _renderHistoricoRecente() {
+        try {
+            const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+            const logs = JSON.parse(localStorage.getItem('wms_inventario_logs' + suf) || '[]');
+            if (!logs.length) return '';
+            const recentes = logs.slice(0, 6);
+            return `
+                <div class="m-card" style="margin-top:.75rem;border-left:3px solid #f59e0b;">
+                    <div style="font-weight:700;font-size:.82rem;color:#f59e0b;margin-bottom:.5rem;display:flex;align-items:center;gap:.35rem;">
+                        <span class="material-icons-round" style="font-size:1rem;">history</span>
+                        Últimos Vãos Inventariados (Correção / Estorno)
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:.4rem;">
+                        ${recentes.map((l, idx) => `
+                            <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.04);padding:.45rem .6rem;border-radius:6px;border:1px solid rgba(255,255,255,.06);gap:.5rem;">
+                                <div style="flex:1;min-width:0;">
+                                    <div style="font-family:monospace;font-weight:700;font-size:.78rem;color:#38bdf8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                        📍 ${l.endereco}
+                                    </div>
+                                    <div style="font-size:.7rem;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                        ${l.sku} • ${l.quantidade} un
+                                    </div>
+                                </div>
+                                <button onclick="window.ColetorInventario.estornarRegistro(${idx})"
+                                    style="background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.35);color:#f87171;padding:.3rem .55rem;border-radius:6px;font-size:.7rem;font-weight:700;cursor:pointer;white-space:nowrap;">
+                                    Estornar
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        } catch (_) {
+            return '';
+        }
+    }
+
+    async function estornarRegistro(idx) {
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        const logs = JSON.parse(localStorage.getItem('wms_inventario_logs' + suf) || '[]');
+        const item = logs[idx];
+        if (!item) return;
+        if (!confirm(`Estornar inventário do endereço "${item.endereco}" (${item.sku} - ${item.quantidade} un)?`)) return;
+
+        if (window.WmsStore && window.WmsStore.estornarItemInventariado) {
+            await window.WmsStore.estornarItemInventariado(item.endereco, item.sku, item.quantidade, item.data);
+        } else {
+            logs.splice(idx, 1);
+            localStorage.setItem('wms_inventario_logs' + suf, JSON.stringify(logs));
+        }
+
+        if (window.Feedback) window.Feedback.beep('success');
+        showToast(`✔ Inventário em "${item.endereco}" estornado!`, 'success');
+        render();
+    }
+
     /** Intercepta bipagens globais quando na tela de inventário */
     function handleScan(code) {
         if (!_currentEndereco) {
@@ -493,6 +592,7 @@ window.ColetorInventario = (function () {
         confirmarInclusaoItem,
         removerItem,
         concluirVao,
+        estornarRegistro,
         handleScan
     };
 

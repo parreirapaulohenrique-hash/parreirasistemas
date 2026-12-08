@@ -1,5 +1,5 @@
 {
-  "version": "3.23.15",
-  "build": 166,
-  "last_change": "2026-12-08: Fix travamento ao reabrir câmera no Android — libera MediaStreamTracks no fechamento, aguarda stop anterior e usa nova instância no fallback"
+  "version": "3.23.16",
+  "build": 167,
+  "last_change": "2026-12-08: Inventário Coletor — bloqueia EAN de produto no campo Endereço, melhora foco HD/faixa estreita na câmera de endereço e adiciona Estorno de Vãos recentes"
 }

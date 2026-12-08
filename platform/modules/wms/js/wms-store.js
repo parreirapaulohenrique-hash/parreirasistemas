@@ -561,7 +561,7 @@ window.WmsStore = (function () {
 
         // Reconcilia SEM ENDEREÇO = Saldo ERP − Σ Endereçado deste SKU (suporta Picking + múltiplos Pulmões)
         if (sku && window.WmsErpCatalog && typeof window.WmsErpCatalog.reconciliarSkuSemEndereco === 'function') {
-            window.WmsErpCatalog.reconciliarSkuSemEndereco(sku).catch(() => {});
+            window.WmsErpCatalog.reconciliarSkuSemEndereco(sku).catch(() => { });
         }
 
         // 3. Atualiza wms_estoque local
@@ -638,6 +638,84 @@ window.WmsStore = (function () {
         }
 
         return { sucesso: true, endereco: endNorm, sku, quantidade: qty };
+    }
+
+    /** Estorna/desfaz um item inventariado incorretamente (Local + Firestore) e reconcilia SEM ENDEREÇO */
+    async function estornarItemInventariado(endereco, sku, quantidade, dataIso) {
+        const endNorm = (endereco || '').trim().toUpperCase();
+        const skuNorm = String(sku || '').trim();
+        const qty = Number(quantidade) || 0;
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+
+        // 1. Limpa/libera em wms_mock_data
+        try {
+            const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
+            const isArr = Array.isArray(rawMock);
+            let addrs = isArr ? rawMock : (rawMock.addresses || []);
+            const idx = addrs.findIndex(a => (a.id || a.address || a.codigo || '').trim().toUpperCase() === endNorm);
+            if (idx >= 0) {
+                // Se for código numérico longo (ex: EAN bipado por engano) sem cadastro real, remove do mapa
+                if (/^\d{8,14}$/.test(endNorm)) {
+                    addrs.splice(idx, 1);
+                } else {
+                    addrs[idx].status = 'LIVRE';
+                    delete addrs[idx].sku;
+                    delete addrs[idx].product;
+                    delete addrs[idx].descricao;
+                    addrs[idx].qty = 0;
+                }
+                localStorage.setItem('wms_mock_data' + suf, JSON.stringify(isArr ? addrs : { addresses: addrs }));
+            }
+        } catch (err) {
+            console.warn('[WmsStore] Erro ao estornar wms_mock_data:', err);
+        }
+
+        // 2. Remove de wms_estoque
+        try {
+            const estoque = JSON.parse(localStorage.getItem('wms_estoque' + suf) || '[]');
+            const filtrado = estoque.filter(e => !((e.endereco || '').toUpperCase() === endNorm && String(e.sku || '') === skuNorm));
+            localStorage.setItem('wms_estoque' + suf, JSON.stringify(filtrado));
+        } catch (_) { }
+
+        // 3. Remove do histórico local
+        try {
+            const histKey = 'wms_inventario_logs' + suf;
+            const logs = JSON.parse(localStorage.getItem(histKey) || '[]');
+            const idxLog = logs.findIndex(l =>
+                (l.endereco || '').toUpperCase() === endNorm &&
+                String(l.sku || '') === skuNorm &&
+                (!dataIso || l.data === dataIso)
+            );
+            if (idxLog >= 0) {
+                logs.splice(idxLog, 1);
+                localStorage.setItem(histKey, JSON.stringify(logs));
+            }
+        } catch (_) { }
+
+        if (window.StockManager) {
+            window.StockManager.logTransaction('AJUSTE', skuNorm, -qty, 'ESTORNO_INVENTARIO', `Estorno de inventário em ${endNorm}`);
+        }
+
+        if (skuNorm && window.WmsErpCatalog && typeof window.WmsErpCatalog.reconciliarSkuSemEndereco === 'function') {
+            window.WmsErpCatalog.reconciliarSkuSemEndereco(skuNorm).catch(() => { });
+        }
+
+        // 4. Libera no Firestore
+        try {
+            await atualizarEndereco(endNorm, {
+                status: 'LIVRE',
+                sku: null,
+                produto: null,
+                descricao: null,
+                qty: 0,
+                quantidade: 0,
+                atualizadoEm: TS()
+            });
+        } catch (fsErr) {
+            console.warn('[WmsStore] Falha ao estornar endereço no Firestore:', fsErr.message);
+        }
+
+        return { sucesso: true, endereco: endNorm, sku: skuNorm };
     }
 
     // ─── ONDAS E PICKING (OUTBOUND) ───────────────────────────────────────────
@@ -1062,6 +1140,7 @@ window.WmsStore = (function () {
         getRegrasArmazenagem,
         validarAlocacaoArmazenagem,
         salvarItemInventariado,
+        estornarItemInventariado,
         // Ondas e Picking (Outbound)
         criarOnda,
         listarOndas,

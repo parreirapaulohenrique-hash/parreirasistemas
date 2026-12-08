@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.15';
+const COLETOR_VERSION = '3.23.16';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -928,12 +928,15 @@ async function _initCameraInstance() {
     const html5QrCode = createScanner();
     window._cameraScannerInstance = html5QrCode;
 
+    const isEnderecoTarget = window._cameraTargetInputId === 'inv-endereco-inp';
     const config = {
         fps: 20,
         qrbox: function (viewfinderWidth, viewfinderHeight) {
-            const w = Math.floor(Math.min(viewfinderWidth * 0.9, 360));
-            const h = Math.floor(Math.min(viewfinderHeight * 0.6, 220));
-            return { width: Math.max(w, 220), height: Math.max(h, 120) };
+            const w = Math.floor(Math.min(viewfinderWidth * 0.92, 360));
+            const h = isEnderecoTarget
+                ? Math.floor(Math.min(viewfinderHeight * 0.28, 105))
+                : Math.floor(Math.min(viewfinderHeight * 0.6, 220));
+            return { width: Math.max(w, 220), height: Math.max(h, 90) };
         }
     };
 
@@ -1029,8 +1032,11 @@ function _exibirErroPermissao(err) {
 }
 
 function _onCameraStartedSuccess() {
-    _updateCameraStatus('Câmera ativa — centralize a Chave NF-e na linha vermelha');
-    // Forçar atributos essenciais de reprodução no elemento video para evitar tela preta
+    const isEndereco = window._cameraTargetInputId === 'inv-endereco-inp';
+    _updateCameraStatus(isEndereco
+        ? 'Centralize a etiqueta do ENDEREÇO na linha vermelha'
+        : 'Câmera ativa — centralize o código na linha vermelha');
+    // Forçar atributos essenciais de reprodução + foco contínuo HD para códigos de barras densos
     setTimeout(() => {
         const videoElem = document.querySelector('#cameraScannerReader video');
         if (videoElem) {
@@ -1041,6 +1047,16 @@ function _onCameraStartedSuccess() {
             videoElem.style.objectFit = 'cover';
             videoElem.style.display = 'block';
             videoElem.play().catch(() => { });
+            try {
+                const track = videoElem.srcObject?.getVideoTracks?.()[0];
+                if (track && track.applyConstraints) {
+                    track.applyConstraints({
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        advanced: [{ focusMode: 'continuous' }]
+                    }).catch(() => { });
+                }
+            } catch (_) { }
         }
     }, 150);
 }
