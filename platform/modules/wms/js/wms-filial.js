@@ -66,9 +66,17 @@ window.WmsFilial = (function () {
         const d = _readCad();
         return Array.isArray(d.filiais) ? d.filiais : [];
     }
-    /** Filiais ativas com vínculo ao ERP (empId informado). */
+    /** Filiais ativas com vínculo ao ERP (empId informado), filtradas pelas filiais liberadas do usuário se houver restrição. */
     function getFiliaisErp() {
         return getFiliais().filter(f => f.ativo !== false && Number(f.empIdErp) > 0);
+    }
+    function getFiliaisPermitidas() {
+        const todas = getFiliaisErp();
+        const perm = _sessao().filiaisPermitidas;
+        if (Array.isArray(perm) && perm.length > 0) {
+            return todas.filter(f => perm.includes(Number(f.empIdErp)));
+        }
+        return todas;
     }
 
     /** Espelha o cadastro de filiais no Firestore (chamado por saveCadastroData). */
@@ -161,13 +169,17 @@ window.WmsFilial = (function () {
         return mudouCredencial;
     }
 
-    /** Define a filial ativa (SOMENTE perfil gerencial). Grava no Firestore → propaga a todos os dispositivos. */
-    async function aplicar(filialId) {
+    /** Define a filial ativa (SOMENTE perfil gerencial). Se o usuário tem filiais cadastradas na conta, aplica na sessão/estação sem atropelar outra loja. */
+    async function aplicar(filialId, opts = {}) {
         if (!isGerente()) throw new Error('Somente Supervisor ou Administrador pode alterar a filial ativa.');
+        const permitidas = getFiliaisPermitidas();
         const f = getFiliais().find(x => x.id === filialId);
         if (!f) throw new Error('Filial não encontrada no cadastro.');
         const empId = Number(f.empIdErp);
         if (!empId) throw new Error(`A filial "${f.nome}" não tem o ID Empresa ERP (empId) cadastrado.`);
+        if (permitidas.length > 0 && !permitidas.some(p => Number(p.empIdErp) === empId)) {
+            throw new Error(`Seu usuário não tem acesso liberado à filial "${f.nome}" (empId ${empId}).`);
+        }
         const ccAtual  = _readIc().connectorConfig || {};
         const terminal = String(f.terminalErp || ccAtual.terminal || '').trim();
         if (!terminal) throw new Error(`A filial "${f.nome}" não tem o Terminal MaxData cadastrado.`);
@@ -176,25 +188,27 @@ window.WmsFilial = (function () {
         const filialAtiva = {
             id: f.id, codigo: f.codigo || '', nome: f.nome || '',
             empId, terminal, conferidorId: Number(f.conferidorIdErp || 0),
-            definidoPor: s.nome || s.login || '', definidoEm: new Date().toISOString()
+            definidoPor: s.nome || s.login || '', definidoEm: new Date().toISOString(),
+            origem: opts.apenasLocal ? 'sessao_usuario' : 'gerencial'
         };
         const baseUrl   = ccAtual.baseUrl || DEFAULT_BASE_URL;
         const updatedAt = new Date().toISOString();
 
-        const ref = _cfgDoc('integration');
-        if (ref) {
-            await ref.set({
-                connectorId: 'maxdata', baseUrl, empId, terminal,
-                conferidorId: filialAtiva.conferidorId, filialAtiva,
-                updatedAt, updatedBy: filialAtiva.definidoPor
-            }, { merge: true });
-        }
-        // Mantém erp_config/settings sincronizado com a filial ativa definida pela gerência
-        const db = _db(); const t = _tenantId();
-        if (db && t) {
-            db.doc(`tenants/${t}/erp_config/settings`).set({
-                empId, terminal, updatedAt, updatedBy: filialAtiva.definidoPor
-            }, { merge: true }).catch(e => console.warn('[WmsFilial] sync erp_config:', e.message));
+        if (!opts.apenasLocal) {
+            const ref = _cfgDoc('integration');
+            if (ref) {
+                await ref.set({
+                    connectorId: 'maxdata', baseUrl, empId, terminal,
+                    conferidorId: filialAtiva.conferidorId, filialAtiva,
+                    updatedAt, updatedBy: filialAtiva.definidoPor
+                }, { merge: true });
+            }
+            const db = _db(); const t = _tenantId();
+            if (db && t) {
+                db.doc(`tenants/${t}/erp_config/settings`).set({
+                    empId, terminal, updatedAt, updatedBy: filialAtiva.definidoPor
+                }, { merge: true }).catch(e => console.warn('[WmsFilial] sync erp_config:', e.message));
+            }
         }
         const empInp  = document.getElementById('erpEmpId');
         const termInp = document.getElementById('erpTerminal');
@@ -202,6 +216,37 @@ window.WmsFilial = (function () {
         if (termInp) termInp.value = terminal;
         _aplicarLocal(filialAtiva, { baseUrl, updatedAt });
         return filialAtiva;
+    }
+
+    /** Aplica automaticamente a Filial Padrão do usuário logado (se definida), sem sobrescrever outras lojas. */
+    function resolverFilialDoUsuario() {
+        const s = _sessao();
+        const empPref = Number(s?.filialPadraoEmpId || 0)
+            || (Array.isArray(s?.filiaisPermitidas) && s.filiaisPermitidas.length === 1 ? Number(s.filiaisPermitidas[0]) : 0);
+        if (!empPref) return false;
+        const f = getFiliaisErp().find(x => Number(x.empIdErp) === empPref);
+        const ccAtual = _readIc().connectorConfig || {};
+        const fa = f
+            ? {
+                id: f.id, codigo: f.codigo || '', nome: f.nome || '',
+                empId: empPref,
+                terminal: String(f.terminalErp || ccAtual.terminal || '').trim(),
+                conferidorId: Number(f.conferidorIdErp || 0),
+                definidoPor: s.nome || s.login || 'Usuário',
+                definidoEm: new Date().toISOString(),
+                origem: 'usuario_padrao'
+              }
+            : {
+                id: null, codigo: '', nome: `Filial ${empPref}`,
+                empId: empPref,
+                terminal: String(ccAtual.terminal || '364F64E6539974C1D75C8A46C14B2D3D').trim(),
+                conferidorId: 0,
+                definidoPor: s.nome || s.login || 'Usuário',
+                definidoEm: new Date().toISOString(),
+                origem: 'usuario_padrao'
+              };
+        _aplicarLocal(fa);
+        return true;
     }
 
     /** Testa a autenticação MaxData de uma filial do cadastro (não grava token). */
@@ -223,6 +268,11 @@ window.WmsFilial = (function () {
         if (!ref) return;
         _unsubInt = ref.onSnapshot(snap => {
             if (!snap.exists) return;
+            // Se o usuário logado possui Filial Padrão própria, ela prevalece sobre a filial global da empresa
+            if (_sessao().filialPadraoEmpId) {
+                renderBadge();
+                return;
+            }
             const d  = snap.data() || {};
             const fa = d.filialAtiva;
             if (!fa || !fa.empId) return;
@@ -423,21 +473,26 @@ window.WmsFilial = (function () {
     // ─── Inicialização ──────────────────────────────────────────
     let _tentativas = 0;
     async function init() {
+        resolverFilialDoUsuario();
         renderBadge();
         renderPainel();
         if (!_db() || !_tenantId()) {
             if (++_tentativas <= 10) setTimeout(init, 2000);
             return;
         }
-        if (await hidratarFiliais()) { renderBadge(); renderPainel(); }
+        if (await hidratarFiliais()) {
+            resolverFilialDoUsuario();
+            renderBadge();
+            renderPainel();
+        }
         ouvir();
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 1500));
     else setTimeout(init, 1500);
 
     return {
-        isGerente, getFiliais, getFiliaisErp, getAtiva, rotulo, getEmpId, getEmpSuffix,
-        aplicar, testar, pushFiliais, hidratarFiliais, ouvir,
+        isGerente, getFiliais, getFiliaisErp, getFiliaisPermitidas, getAtiva, rotulo, getEmpId, getEmpSuffix,
+        aplicar, resolverFilialDoUsuario, testar, pushFiliais, hidratarFiliais, ouvir,
         renderBadge, renderPainel, painelHtml, uiTestarTodas, uiAplicar, uiSalvarSyncSetores, init
     };
 })();

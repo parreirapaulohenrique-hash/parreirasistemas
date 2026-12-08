@@ -1,6 +1,6 @@
 {
-  "version": "2.12.0",
+  "version": "2.12.1",
   "date": "2026-12-08",
-  "build": "20261208-1445",
-  "last_change": "Padrão universal de filtros livres por coluna em todas as grids do WMS (WmsGridFilters + wms.css) seguindo o modelo .filter-input do Despacho Logístico, com normalização de acentos e botão rápido Limpar"
+  "build": "20261208-1546",
+  "last_change": "Multi-filial por usuário: Filial Padrão ao logar e Filiais Liberadas em Cadastros → Usuário (com extração automática do MaxData quando disponível), permitindo Matriz (emp 1) e Redenção (emp 5) operarem simultaneamente"
 }

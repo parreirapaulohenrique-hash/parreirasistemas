@@ -1,5 +1,5 @@
 {
-  "version": "3.23.11",
-  "build": 162,
-  "last_change": "2026-12-08: Fix câmera travando em 'Iniciando câmera...' — removidas constraints inválidas do 1º arg de Html5Qrcode.start, aguardado stop() anterior e adicionado fallback por deviceId em 8s"
+  "version": "3.23.12",
+  "build": 163,
+  "last_change": "2026-12-08: Filial automática por usuário (filialPadraoEmpId / filiaisPermitidas) no Coletor + fix COLETOR_VERSION para ocultar banner quando atualizado"
 }

@@ -95,6 +95,18 @@ window.WmsUsuarios = (function () {
                                 <option value="empilhadeira">Operador de Empilhadeira (Pulmão / Caixa Master)</option>
                             </select>
                         </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
+                            <div>
+                                <label class="form-label">Filial Padrão (ao logar)</label>
+                                <select id="mu-filial-padrao" class="form-control">
+                                    <option value="">Padrão da Empresa</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="form-label">Filiais Liberadas <span style="font-size:.7rem;color:var(--text-secondary);">(ex: 1, 5)</span></label>
+                                <input type="text" id="mu-filiais-permitidas" class="form-control" placeholder="Vazio = Todas">
+                            </div>
+                        </div>
                         <div id="mu-ativo-grupo" style="display:flex;align-items:center;gap:.5rem;">
                             <input type="checkbox" id="mu-ativo" checked style="width:16px;height:16px;">
                             <label for="mu-ativo" style="margin:0;cursor:pointer;">Usuário ativo</label>
@@ -140,6 +152,7 @@ window.WmsUsuarios = (function () {
                             <th>Nome</th>
                             <th>ID MaxData</th>
                             <th>Perfil</th>
+                            <th>Filial</th>
                             <th>Função Op.</th>
                             <th>PIN Coletor</th>
                             <th>Status</th>
@@ -157,6 +170,7 @@ window.WmsUsuarios = (function () {
                                     ${roleLabel[u.role] || u.role}
                                 </span>
                             </td>
+                            <td style="font-size:.78rem;">${u.filialPadraoEmpId ? `emp ${u.filialPadraoEmpId}` : 'Empresa'}${Array.isArray(u.filiaisPermitidas) && u.filiaisPermitidas.length ? ` <span style="color:var(--text-secondary);">(${u.filiaisPermitidas.join(',')})</span>` : ''}</td>
                             <td style="font-size:.78rem;">${u.funcaoOperacional === 'empilhadeira' ? '🚜 Empilhadeira' : (u.funcaoOperacional === 'estoquista' ? '📦 Estoquista' : 'Geral')}</td>
                             <td style="font-family:monospace;font-size:.82rem;">${u.pin ? '••••' : '—'}</td>
                             <td>
@@ -187,6 +201,14 @@ window.WmsUsuarios = (function () {
         }
     }
 
+    function _popularSelectFiliais(selectedEmpId) {
+        const sel = document.getElementById('mu-filial-padrao');
+        if (!sel) return;
+        const filiais = (window.WmsFilial && window.WmsFilial.getFiliaisErp) ? window.WmsFilial.getFiliaisErp() : [];
+        sel.innerHTML = `<option value="">Padrão da Empresa</option>` +
+            filiais.map(f => `<option value="${f.empIdErp}" ${Number(selectedEmpId) === Number(f.empIdErp) ? 'selected' : ''}>${f.nome || f.codigo} (emp ${f.empIdErp})</option>`).join('');
+    }
+
     // ─── MODAL NOVO ──────────────────────────────────────────────────────────
     function abrirModalNovo() {
         document.getElementById('modal-usuario-titulo').textContent = 'Novo Usuário';
@@ -203,6 +225,8 @@ window.WmsUsuarios = (function () {
         document.getElementById('mu-pin').value = '';
         document.getElementById('mu-maxdata-id').value = '';
         if (document.getElementById('mu-funcao-op')) document.getElementById('mu-funcao-op').value = 'geral';
+        _popularSelectFiliais('');
+        if (document.getElementById('mu-filiais-permitidas')) document.getElementById('mu-filiais-permitidas').value = '';
         document.getElementById('mu-ativo').checked = true;
         document.getElementById('mu-senha-grupo').style.display = 'block';
         document.getElementById('mu-ativo-grupo').style.display = 'none';
@@ -223,6 +247,10 @@ window.WmsUsuarios = (function () {
         document.getElementById('mu-pin').value = u.pin || '';
         document.getElementById('mu-maxdata-id').value = u.maxdataId || '';
         if (document.getElementById('mu-funcao-op')) document.getElementById('mu-funcao-op').value = u.funcaoOperacional || 'geral';
+        _popularSelectFiliais(u.filialPadraoEmpId || '');
+        if (document.getElementById('mu-filiais-permitidas')) {
+            document.getElementById('mu-filiais-permitidas').value = Array.isArray(u.filiaisPermitidas) ? u.filiaisPermitidas.join(', ') : '';
+        }
         document.getElementById('mu-ativo').checked = u.ativo;
         document.getElementById('mu-senha').value = '';
         document.getElementById('mu-senha').placeholder = 'Deixe em branco para manter a atual';
@@ -260,6 +288,11 @@ window.WmsUsuarios = (function () {
         const pin   = document.getElementById('mu-pin').value.trim();
         const maxdataId = Number(document.getElementById('mu-maxdata-id')?.value || 0) || null;
         const funcaoOperacional = document.getElementById('mu-funcao-op')?.value || 'geral';
+        const filialPadraoEmpId = Number(document.getElementById('mu-filial-padrao')?.value || 0) || null;
+        const filiaisPermitidas = String(document.getElementById('mu-filiais-permitidas')?.value || '')
+            .split(/[,;\s]+/)
+            .map(x => Number(x.trim()))
+            .filter(n => n > 0);
         const ativo = document.getElementById('mu-ativo').checked;
 
         const erroEl = document.getElementById('mu-erro');
@@ -285,6 +318,8 @@ window.WmsUsuarios = (function () {
                 await ParreiraAuth.criarUsuario(tenantId, { nome, login, senha, role, pin, modulos: ['wms', 'wms-coletor'] });
                 await ParreiraAuth.atualizarUsuario(tenantId, login.toLowerCase(), {
                     funcaoOperacional,
+                    filialPadraoEmpId,
+                    filiaisPermitidas,
                     modulos: ['wms', 'wms-coletor'],
                     ...(maxdataId ? { maxdataId } : {})
                 });
@@ -292,6 +327,8 @@ window.WmsUsuarios = (function () {
                 // ATUALIZAR
                 await ParreiraAuth.atualizarUsuario(tenantId, uid, {
                     nome, role, pin, ativo, funcaoOperacional,
+                    filialPadraoEmpId,
+                    filiaisPermitidas,
                     modulos: ['wms', 'wms-coletor'],
                     ...(senha ? { senha } : {}),
                     ...(maxdataId ? { maxdataId } : {})
@@ -350,14 +387,25 @@ window.WmsUsuarios = (function () {
                 const rawLogin = String(eu.login || eu.usuario || '').toLowerCase().replace(/[^a-z0-9._]/g, '');
                 const login = rawLogin || norm(nome).replace(/\s+/g, '.').replace(/[^a-z0-9.]/g, '') || `user.${maxId}`;
 
+                // Extrai filial padrão e filiais liberadas do MaxData quando presentes na API
+                const empPadraoErp = Number(eu.empId ?? eu.empresaId ?? eu.filialId ?? eu.empIdPadrao ?? 0) || null;
+                const rawEmpList = eu.empresas || eu.empIds || eu.filiais || eu.empresasPermitidas;
+                const filiaisErp = Array.isArray(rawEmpList)
+                    ? rawEmpList.map(x => Number(typeof x === 'object' ? (x.empId ?? x.id ?? x.empresaId) : x)).filter(n => n > 0)
+                    : (empPadraoErp ? [empPadraoErp] : []);
+
                 const existente = mapByLogin.get(login) || mapByNome.get(norm(nome));
                 if (existente) {
                     const key = existente.id || existente.login || existente.uid;
                     const precisaModulo = !Array.isArray(existente.modulos) || !existente.modulos.includes('wms-coletor');
-                    if (Number(existente.maxdataId || 0) !== maxId || precisaModulo) {
+                    const updFilial = (empPadraoErp && !existente.filialPadraoEmpId) ? { filialPadraoEmpId: empPadraoErp } : {};
+                    const updPermit = (filiaisErp.length && (!Array.isArray(existente.filiaisPermitidas) || !existente.filiaisPermitidas.length)) ? { filiaisPermitidas: filiaisErp } : {};
+                    if (Number(existente.maxdataId || 0) !== maxId || precisaModulo || Object.keys(updFilial).length || Object.keys(updPermit).length) {
                         await ParreiraAuth.atualizarUsuario(tenantId, key, {
                             maxdataId: maxId,
-                            modulos: Array.from(new Set([...(existente.modulos || []), 'wms', 'wms-coletor']))
+                            modulos: Array.from(new Set([...(existente.modulos || []), 'wms', 'wms-coletor'])),
+                            ...updFilial,
+                            ...updPermit
                         });
                         atualizados++;
                     }
@@ -372,7 +420,12 @@ window.WmsUsuarios = (function () {
                         pin: String(maxId).padStart(4, '0').slice(-4),
                         modulos: ['wms', 'wms-coletor']
                     });
-                    await ParreiraAuth.atualizarUsuario(tenantId, login, { maxdataId: maxId, modulos: ['wms', 'wms-coletor'] });
+                    await ParreiraAuth.atualizarUsuario(tenantId, login, {
+                        maxdataId: maxId,
+                        modulos: ['wms', 'wms-coletor'],
+                        ...(empPadraoErp ? { filialPadraoEmpId: empPadraoErp } : {}),
+                        ...(filiaisErp.length ? { filiaisPermitidas: filiaisErp } : {})
+                    });
                     novos++;
                 }
             }

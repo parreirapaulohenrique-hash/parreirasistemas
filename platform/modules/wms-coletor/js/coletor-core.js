@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.2';
+const COLETOR_VERSION = '3.23.12';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -150,7 +150,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (intConfig) {
             localStorage.setItem('wms_integration_config' + _ts, JSON.stringify(intConfig));
             console.log('📦 [COLETOR] Configuração ERP inicializada com sucesso:', intConfig.connectorId);
-            if (window.WmsFilial) window.WmsFilial.renderBadge();
+            if (window.WmsFilial) {
+                if (typeof window.WmsFilial.resolverFilialDoUsuario === 'function') window.WmsFilial.resolverFilialDoUsuario();
+                window.WmsFilial.renderBadge();
+            }
         }
     } catch (e) {
         console.warn('⚠️ [COLETOR] Falha ao sincronizar config ERP:', e.message);
@@ -220,7 +223,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (intConfig) {
             localStorage.setItem('wms_integration_config' + _ts, JSON.stringify(intConfig));
             console.log('📦 [COLETOR] Configuração ERP inicializada com sucesso:', intConfig.connectorId);
-            if (window.WmsFilial) window.WmsFilial.renderBadge();
+            if (window.WmsFilial) {
+                if (typeof window.WmsFilial.resolverFilialDoUsuario === 'function') window.WmsFilial.resolverFilialDoUsuario();
+                window.WmsFilial.renderBadge();
+            }
         }
     } catch (e) {
         console.warn('⚠️ [COLETOR] Falha ao sincronizar config ERP:', e.message);

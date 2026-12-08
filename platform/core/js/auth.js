@@ -134,16 +134,22 @@ window.ParreiraAuth = (function () {
 
         // 6. Salva sessão unificada
         const sessao = {
-            login:       loginKey,
-            nome:        perfil.nome,
-            role:        perfil.role,
-            pin:         perfil.pin || '',
+            login:             loginKey,
+            nome:              perfil.nome,
+            role:              perfil.role,
+            pin:               perfil.pin || '',
+            maxdataId:         perfil.maxdataId || null,
+            funcaoOperacional: perfil.funcaoOperacional || 'geral',
+            filialPadraoEmpId: perfil.filialPadraoEmpId ? Number(perfil.filialPadraoEmpId) : null,
+            filiaisPermitidas: Array.isArray(perfil.filiaisPermitidas)
+                ? perfil.filiaisPermitidas.map(Number).filter(n => n > 0)
+                : [],
             tenantId,
-            tenantNome:  tenant.nome,
-            modulos:     userModulos,
-            tenantModulos: tenant.modulos || [],
-            moduloAtivo: modulo,
-            ts:          Date.now()
+            tenantNome:        tenant.nome,
+            modulos:           userModulos,
+            tenantModulos:     tenant.modulos || [],
+            moduloAtivo:       modulo,
+            ts:                Date.now()
         };
         sessionStorage.setItem('parreira_session', JSON.stringify(sessao));
         // Fix cross-tab: salva tambem no localStorage para abas abertas via window.open
