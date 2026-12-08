@@ -1,5 +1,5 @@
 {
-  "version": "3.23.9",
-  "build": 160,
-  "last_change": "2026-12-08: Garante modulos ['wms','wms-coletor'] nos usuários importados/salvos no WMS (wms-usuarios.js) e força atualização do Service Worker no login do Coletor"
+  "version": "3.23.10",
+  "build": 161,
+  "last_change": "2026-12-08: Orientação contextual da câmera (Inventário de Endereço/Produto vs Recebimento NF-e 44 dígitos)"
 }

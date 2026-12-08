@@ -769,6 +769,40 @@ window._cameraCurrentIndex = 0;
 window.startCameraScanner = function (targetInputId = null) {
     window._cameraTargetInputId = targetInputId;
 
+    // Orientação contextual da câmera (Inventário, Endereço, Produto, Recebimento NF-e)
+    const tid = String(targetInputId || '');
+    const isInvEnd = tid === 'inv-endereco-inp';
+    const isInvProd = tid === 'inv-produto-inp';
+    const isNfe = tid === 'coletor-busca-nf-input' || tid === 'rec-chave-inp';
+    const camCtx = isInvEnd
+        ? {
+            titulo: 'Leitor de Endereço (Inventário)',
+            texto: 'Aponte para o <strong>QR Code</strong> ou <strong>Código de Barras</strong> da etiqueta do endereço.',
+            dica: '💡 Dica: Bipe a etiqueta da viga/vão (ex.: 01-01-0101) para iniciar a contagem.',
+            promptMsg: 'Digite o código do endereço (ex: 01-01-0101):'
+        }
+        : isInvProd
+        ? {
+            titulo: 'Leitor de Produto (Inventário)',
+            texto: 'Aponte para o <strong>Código de Barras (EAN / DUN-14)</strong> ou <strong>QR Code</strong> do produto.',
+            dica: '💡 Dica: Aceita código unitário, múltiplo ou Caixa Master cadastrada.',
+            promptMsg: 'Digite o SKU, Ref. Fabricante ou código de barras do produto:'
+        }
+        : isNfe
+        ? {
+            titulo: 'Leitor de Código de Barras / NF-e',
+            texto: 'Aponte para o <strong>Código de Barras (44 dígitos)</strong> ou <strong>QR Code da NF-e</strong>.',
+            dica: '💡 Dica: Em celulares, você pode ler tanto o código longo quanto o QR Code da DANFE.',
+            promptMsg: 'Digite ou cole os 44 dígitos da Chave da NF-e ou o número da NF:'
+        }
+        : {
+            titulo: 'Leitor de Código de Barras / QR Code',
+            texto: 'Aponte para o <strong>Código de Barras</strong> do produto, endereço ou <strong>QR Code</strong>.',
+            dica: '💡 Dica: Posicione o código dentro da área iluminada sobre a linha vermelha.',
+            promptMsg: 'Digite ou cole o código lido (SKU, EAN, endereço ou chave):'
+        };
+    window._cameraPromptMsg = camCtx.promptMsg;
+
     // Remove qualquer modal pré-existente para não acumular nem travar
     let existingModal = document.getElementById('cameraScannerModal');
     if (existingModal) {
@@ -783,7 +817,7 @@ window.startCameraScanner = function (targetInputId = null) {
             <div style="width:100%;max-width:480px;display:flex;justify-content:space-between;align-items:center;padding:.5rem 0;">
                 <span style="font-weight:700;font-size:1rem;display:flex;align-items:center;gap:.4rem;">
                     <span class="material-icons-round" style="color:#0ea5e9;">photo_camera</span>
-                    Leitor de Código de Barras / NF-e
+                    ${camCtx.titulo}
                 </span>
                 <button onclick="stopCameraScanner()" style="background:rgba(255,255,255,.15);border:none;color:white;width:36px;height:36px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;">
                     <span class="material-icons-round">close</span>
@@ -800,8 +834,8 @@ window.startCameraScanner = function (targetInputId = null) {
 
             <div style="width:100%;max-width:480px;text-align:center;padding:.5rem 0;">
                 <p style="font-size:.82rem;color:#94a3b8;margin-bottom:1rem;line-height:1.35;">
-                    Aponte para o <strong>Código de Barras (44 dígitos)</strong> ou <strong>QR Code da NF-e</strong>.<br>
-                    <span style="font-size:.74rem;color:#38bdf8;">💡 Dica: Em celulares, você pode ler tanto o código longo quanto o QR Code da DANFE.</span>
+                    ${camCtx.texto}<br>
+                    <span style="font-size:.74rem;color:#38bdf8;">${camCtx.dica}</span>
                 </p>
                 <div style="display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;">
                     <button id="btnSwitchCamera" onclick="cycleCameraDevice()" style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:white;padding:.55rem .9rem;border-radius:20px;font-size:.8rem;font-weight:600;display:flex;align-items:center;gap:.35rem;cursor:pointer;">
@@ -979,7 +1013,7 @@ window.cycleCameraDevice = function () {
 };
 
 window.promptManualChaveInput = function () {
-    const raw = prompt('Digite ou cole os 44 dígitos da Chave da NF-e ou o número da NF:');
+    const raw = prompt(window._cameraPromptMsg || 'Digite ou cole o código:');
     if (raw && raw.trim()) {
         onCameraCodeDetected(raw.trim());
     }
