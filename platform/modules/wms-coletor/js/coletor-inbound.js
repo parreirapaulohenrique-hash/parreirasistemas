@@ -733,10 +733,10 @@ window.salvarConferenciaFisica = async function() {
 };
 
 // ===================================
-// 3. PARÂMETROS / CONFIGURAÇÕES (MOBILE)
+// 3. PARÂMETROS / CONFIGURAÇÕES (MOBILE - SUPERVISOR)
 // ===================================
 
-window.initConfigScreen = function(container) {
+window.initWmsParamsScreen = function(container) {
     const cfg = window.getWmsConfig ? window.getWmsConfig() : JSON.parse(localStorage.getItem('wms_config') || '{}');
     const geral = cfg.geral || {};
     const pinSupervisor = cfg.seguranca?.pinSupervisor;

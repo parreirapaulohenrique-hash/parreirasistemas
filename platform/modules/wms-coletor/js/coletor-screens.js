@@ -1194,6 +1194,9 @@ window.initConfigScreen = function (container) {
     const sessao = (typeof ParreiraAuth !== 'undefined' && ParreiraAuth.getSessao) ? ParreiraAuth.getSessao() : {};
     const usuario = sessao.nome || sessao.login || 'Operador';
     const tenantId = sessao.tenantId || 'ltdistribuidora';
+    const filialAtiva = (typeof window.wmsGetFilialAtiva === 'function') ? window.wmsGetFilialAtiva() : null;
+    const filialLabel = filialAtiva ? (filialAtiva.nome || `Filial ${filialAtiva.empId || ''}`).trim() : 'Não definida';
+    const verAtual = (typeof COLETOR_VERSION !== 'undefined') ? `v${COLETOR_VERSION}` : 'v3.23.13';
     const isHml = window.location.hostname.includes('staging') || window.location.hostname.includes('localhost');
     const ambienteLabel = isHml ? 'Homologação (Staging)' : 'Produção';
     const ambienteClass = isHml ? 'background:rgba(245,158,11,.15);color:#f59e0b;' : 'background:rgba(16,185,129,.15);color:#10b981;';
@@ -1212,6 +1215,7 @@ window.initConfigScreen = function (container) {
                         <div style="font-weight:700;font-size:1rem;color:var(--text-primary);">${usuario}</div>
                         <div style="font-size:.75rem;color:var(--text-secondary);margin-top:.1rem;">
                             Empresa: <span style="font-family:monospace;color:#38bdf8;">${tenantId}</span>
+                            · Filial: <strong style="color:#f59e0b;">${filialLabel}</strong>
                         </div>
                     </div>
                 </div>
@@ -1232,7 +1236,7 @@ window.initConfigScreen = function (container) {
                 <div style="background:rgba(15,23,42,.6);border:1px solid var(--border);border-radius:8px;padding:.75rem;margin-bottom:.85rem;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.3rem;">
                         <span style="font-size:.78rem;color:var(--text-secondary);">Versão do Sistema:</span>
-                        <span id="cfg-version-num" style="font-family:monospace;font-size:.88rem;font-weight:700;color:#38bdf8;">v3.18.2</span>
+                        <span id="cfg-version-num" style="font-family:monospace;font-size:.88rem;font-weight:700;color:#38bdf8;">${verAtual}</span>
                     </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;">
                         <span style="font-size:.75rem;color:var(--text-secondary);">Módulo:</span>
@@ -1270,23 +1274,32 @@ window.initConfigScreen = function (container) {
                 </div>
             </div>
 
+            <!-- Botão Parâmetros do WMS (Supervisor) -->
+            <button onclick="if(typeof window.initWmsParamsScreen==='function')window.initWmsParamsScreen(document.getElementById('screen-config'))"
+                style="width:100%;background:rgba(148,163,184,.1);border:1px solid rgba(148,163,184,.25);
+                       color:var(--text-secondary);padding:.65rem;border-radius:8px;font-weight:600;font-size:.8rem;
+                       cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.4rem;">
+                <span class="material-icons-round" style="font-size:1rem;">tune</span>
+                Parâmetros do WMS (Supervisor)
+            </button>
+
             <!-- Botão Sair -->
             <button onclick="if(typeof ParreiraAuth!=='undefined')ParreiraAuth.logout()"
                 style="width:100%;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);
-                       color:#ef4444;padding:.7rem;border-radius:8px;font-weight:700;font-size:.82rem;
-                       cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.4rem;margin-top:.4rem;">
-                <span class="material-icons-round" style="font-size:1rem;">logout</span>
+                       color:#ef4444;padding:.75rem;border-radius:8px;font-weight:700;font-size:.86rem;
+                       cursor:pointer;display:flex;align-items:center;justify-content:center;gap:.4rem;margin-top:.2rem;">
+                <span class="material-icons-round" style="font-size:1.1rem;">logout</span>
                 Sair do Sistema
             </button>
         </div>
     `;
 
-    // Carrega versão dinâmica do platform/version.json
-    fetch('/platform/version.json?t=' + Date.now())
+    // Carrega versão dinâmica do version.json do coletor
+    fetch('version.json?t=' + Date.now())
         .then(r => r.json())
         .then(v => {
             const el = document.getElementById('cfg-version-num');
-            if (el) el.textContent = `v${v.version}`;
+            if (el && v && v.version) el.textContent = `v${v.version}`;
         }).catch(() => {});
 };
 

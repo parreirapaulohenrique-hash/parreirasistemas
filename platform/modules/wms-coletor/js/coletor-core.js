@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.12';
+const COLETOR_VERSION = '3.23.13';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -788,25 +788,25 @@ window.startCameraScanner = function (targetInputId = null) {
             promptMsg: 'Digite o código do endereço (ex: 01-01-0101):'
         }
         : isInvProd
-        ? {
-            titulo: 'Leitor de Produto (Inventário)',
-            texto: 'Aponte para o <strong>Código de Barras (EAN / DUN-14)</strong> ou <strong>QR Code</strong> do produto.',
-            dica: '💡 Dica: Aceita código unitário, múltiplo ou Caixa Master cadastrada.',
-            promptMsg: 'Digite o SKU, Ref. Fabricante ou código de barras do produto:'
-        }
-        : isNfe
-        ? {
-            titulo: 'Leitor de Código de Barras / NF-e',
-            texto: 'Aponte para o <strong>Código de Barras (44 dígitos)</strong> ou <strong>QR Code da NF-e</strong>.',
-            dica: '💡 Dica: Em celulares, você pode ler tanto o código longo quanto o QR Code da DANFE.',
-            promptMsg: 'Digite ou cole os 44 dígitos da Chave da NF-e ou o número da NF:'
-        }
-        : {
-            titulo: 'Leitor de Código de Barras / QR Code',
-            texto: 'Aponte para o <strong>Código de Barras</strong> do produto, endereço ou <strong>QR Code</strong>.',
-            dica: '💡 Dica: Posicione o código dentro da área iluminada sobre a linha vermelha.',
-            promptMsg: 'Digite ou cole o código lido (SKU, EAN, endereço ou chave):'
-        };
+            ? {
+                titulo: 'Leitor de Produto (Inventário)',
+                texto: 'Aponte para o <strong>Código de Barras (EAN / DUN-14)</strong> ou <strong>QR Code</strong> do produto.',
+                dica: '💡 Dica: Aceita código unitário, múltiplo ou Caixa Master cadastrada.',
+                promptMsg: 'Digite o SKU, Ref. Fabricante ou código de barras do produto:'
+            }
+            : isNfe
+                ? {
+                    titulo: 'Leitor de Código de Barras / NF-e',
+                    texto: 'Aponte para o <strong>Código de Barras (44 dígitos)</strong> ou <strong>QR Code da NF-e</strong>.',
+                    dica: '💡 Dica: Em celulares, você pode ler tanto o código longo quanto o QR Code da DANFE.',
+                    promptMsg: 'Digite ou cole os 44 dígitos da Chave da NF-e ou o número da NF:'
+                }
+                : {
+                    titulo: 'Leitor de Código de Barras / QR Code',
+                    texto: 'Aponte para o <strong>Código de Barras</strong> do produto, endereço ou <strong>QR Code</strong>.',
+                    dica: '💡 Dica: Posicione o código dentro da área iluminada sobre a linha vermelha.',
+                    promptMsg: 'Digite ou cole o código lido (SKU, EAN, endereço ou chave):'
+                };
     window._cameraPromptMsg = camCtx.promptMsg;
 
     // Remove qualquer modal pré-existente para não acumular nem travar
@@ -925,7 +925,7 @@ async function _initCameraInstance() {
             const devs = await Html5Qrcode.getCameras();
             if (!started && devs && devs.length) {
                 const back = devs.find(d => /back|rear|traseira|environment/i.test(d.label)) || devs[devs.length - 1];
-                await html5QrCode.start(back.id, config, (txt) => onCameraCodeDetected(txt), () => {});
+                await html5QrCode.start(back.id, config, (txt) => onCameraCodeDetected(txt), () => { });
                 started = true;
                 _onCameraStartedSuccess();
             }

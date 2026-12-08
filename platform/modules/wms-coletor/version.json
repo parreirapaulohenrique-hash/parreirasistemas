@@ -1,5 +1,5 @@
 {
-  "version": "3.23.12",
-  "build": 163,
-  "last_change": "2026-12-08: Filial automática por usuário (filialPadraoEmpId / filiaisPermitidas) no Coletor + fix COLETOR_VERSION para ocultar banner quando atualizado"
+  "version": "3.23.13",
+  "build": 164,
+  "last_change": "2026-12-08: Fix tela Config do Coletor sobrescrita por coletor-inbound.js — restaura Perfil, Filial, Versão, Parâmetros (Supervisor) e botão Sair do Sistema"
 }
