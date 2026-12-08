@@ -1,5 +1,5 @@
 {
-  "version": "3.23.26",
-  "build": 177,
-  "last_change": "2026-12-08: Remove i2of5_reader e codabar_reader na leitura de endereços para evitar leitura numérica falsa (ex: 22 dígitos) em etiquetas Code 128 como 2.3A4.1.RED"
+  "version": "3.23.27",
+  "build": 178,
+  "last_change": "2026-12-08: Exige confirmação dupla com erro baixo no Quagga2 e aplica filtro de números longos também no fallback Html5Qrcode"
 }

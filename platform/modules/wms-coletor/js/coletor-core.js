@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.26';
+const COLETOR_VERSION = '3.23.27';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -1072,11 +1072,17 @@ async function _initCameraInstance(preferredDeviceId) {
         }
     }, 5500);
 
+    const onDecodedGuard = (decodedText) => {
+        const clean = (decodedText || '').trim();
+        if (isEnderecoTarget && /^\d{8,}$/.test(clean)) return;
+        onCameraCodeDetected(clean);
+    };
+
     try {
         await html5QrCode.start(
             preferredDeviceId ? preferredDeviceId : { facingMode: "environment" },
             config,
-            (decodedText) => { onCameraCodeDetected(decodedText); },
+            onDecodedGuard,
             () => { }
         );
         started = true;
@@ -1097,7 +1103,7 @@ async function _initCameraInstance(preferredDeviceId) {
                 await html5QrCode.start(
                     target,
                     config,
-                    (decodedText) => { onCameraCodeDetected(decodedText); },
+                    onDecodedGuard,
                     () => { }
                 );
                 started = true;
@@ -1263,11 +1269,12 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
                                 const now = Date.now();
                                 const errs = (res.codeResult.decodedCodes || []).filter(d => typeof d.error === 'number').map(d => d.error);
                                 const avgErr = errs.length ? errs.reduce((s, e) => s + e, 0) / errs.length : 1;
-                                if (avgErr < 0.25 || (code === lastQuaggaCode && (now - lastQuaggaAt) < 1800)) {
+                                // Exige 2 leituras idênticas seguidas com erro baixo para evitar falsos positivos
+                                if (avgErr < 0.15 && code === lastQuaggaCode && (now - lastQuaggaAt) < 1800) {
                                     clearInterval(window._nativeBarcodeTimer);
                                     window._nativeBarcodeTimer = null;
                                     onCameraCodeDetected(code);
-                                } else {
+                                } else if (avgErr < 0.18) {
                                     lastQuaggaCode = code;
                                     lastQuaggaAt = now;
                                 }
