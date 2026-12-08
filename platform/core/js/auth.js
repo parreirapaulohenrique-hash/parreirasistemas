@@ -106,6 +106,7 @@ window.ParreiraAuth = (function () {
             : ((perfil.modulos && perfil.modulos.length) ? perfil.modulos : (tenant.modulos || []));
 
         const moduloMatch = userModulos.includes(modulo) ||
+            (modulo === 'wms-coletor' && (userModulos.includes('coletor') || userModulos.includes('wms'))) ||
             (modulo === 'prospeccao' && (userModulos.includes('maxcrm') || tenantId === 'parreira')) ||
             (modulo === 'maxcrm' && (userModulos.includes('prospeccao') || tenantId === 'parreira'));
 
@@ -276,7 +277,7 @@ window.ParreiraAuth = (function () {
             'dispatch': ['dispatch', 'despacho'],
             'despacho': ['dispatch', 'despacho'],
             'wms': ['wms'],
-            'wms-coletor': ['wms-coletor', 'coletor']
+            'wms-coletor': ['wms-coletor', 'coletor', 'wms']
         };
         const targets = aliases[mod] || [mod];
         return targets.some(m => list.includes(m));

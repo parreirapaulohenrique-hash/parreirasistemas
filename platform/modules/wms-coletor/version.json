@@ -1,5 +1,5 @@
 {
-  "version": "3.23.7",
-  "build": 158,
-  "last_change": "2026-12-08: Leitura de códigos de barras de Caixa Master/Múltiplos no Inventário com fator automático, Putaway gravando saldo real + reconciliando SEM ENDEREÇO e Picking roteado por função operacional (Estoquista vs Empilhadeira)"
+  "version": "3.23.8",
+  "build": 159,
+  "last_change": "2026-12-08: Fix permissão de login no WMS Coletor para usuários do tenant com módulo 'wms' ou 'coletor' (auth.js)"
 }
