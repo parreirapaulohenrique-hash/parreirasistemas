@@ -95,12 +95,12 @@ window.PickingApp = {
 
                 <div style="display:flex; flex-direction:column; gap:.75rem;">
                     ${available.map(w => {
-                        const tasks = pickingTasks.filter(t => t.onda === w.id);
-                        const totalItens = tasks.length > 0 ? tasks.length : (w.totalItens || w.items?.length || 0);
-                        const concluidos = tasks.filter(t => t.status === 'COLETADO').length;
-                        const pct = totalItens > 0 ? Math.round((concluidos / totalItens) * 100) : 0;
+            const tasks = pickingTasks.filter(t => t.onda === w.id);
+            const totalItens = tasks.length > 0 ? tasks.length : (w.totalItens || w.items?.length || 0);
+            const concluidos = tasks.filter(t => t.status === 'COLETADO').length;
+            const pct = totalItens > 0 ? Math.round((concluidos / totalItens) * 100) : 0;
 
-                        return `
+            return `
                             <div class="card-item" onclick="PickingApp.startWave('${w.id}')" style="background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1rem; cursor:pointer; transition:transform 0.15s, border-color 0.15s;">
                                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:.5rem;">
                                     <div>
@@ -122,7 +122,7 @@ window.PickingApp = {
                                 </div>
                             </div>
                         `;
-                    }).join('')}
+        }).join('')}
                 </div>
             </div>
         `;
@@ -141,7 +141,7 @@ window.PickingApp = {
                 ondas = await window.WmsStore.listarOndas();
                 pickingTasks = await window.WmsStore.listarPickingTasks({ onda: waveId });
             }
-        } catch (_) {}
+        } catch (_) { }
 
         if (ondas.length === 0) ondas = JSON.parse(localStorage.getItem('wms_ondas' + suf) || '[]');
         if (pickingTasks.length === 0) {
@@ -152,8 +152,15 @@ window.PickingApp = {
         this.currentWave = ondas.find(w => w.id === waveId);
         if (!this.currentWave) return alert('Onda não encontrada!');
 
+        const sess = (window.ParreiraAuth && ParreiraAuth.getSessao) ? ParreiraAuth.getSessao() : JSON.parse(localStorage.getItem('logged_user') || '{}');
+        const funcaoOp = String(sess?.funcaoOperacional || 'geral').toLowerCase();
+        const isGeral = funcaoOp === 'geral' || !funcaoOp || ['admin', 'master', 'supervisor'].includes(String(sess?.role || '').toLowerCase());
+        const filteredTasks = (!isGeral)
+            ? pickingTasks.filter(t => !t.perfilAlvo || t.perfilAlvo === 'geral' || t.perfilAlvo === funcaoOp)
+            : pickingTasks;
+
         // Ordena itens pela rota ótima
-        this.waveItems = this._sortItemsByRoute(pickingTasks);
+        this.waveItems = this._sortItemsByRoute(filteredTasks.length > 0 ? filteredTasks : pickingTasks);
 
         // Se todos já estão coletados
         const pendenteIdx = this.waveItems.findIndex(i => i.status !== 'COLETADO');
@@ -182,6 +189,9 @@ window.PickingApp = {
         const sku = item.sku || '';
         const desc = item.desc || item.descricao || item.nome || 'Produto sem descrição';
         const qtd = item.qtd || item.qtdTotal || 1;
+        const perfilBadge = item.perfilAlvo === 'empilhadeira'
+            ? `<span style="background:rgba(245,158,11,.2);color:#f59e0b;padding:2px 8px;border-radius:6px;font-size:.7rem;font-weight:700;">🚜 PULMÃO / EMPILHADEIRA${item.motivoQuebra ? ' · ' + item.motivoQuebra : ''}</span>`
+            : `<span style="background:rgba(14,165,233,.15);color:#38bdf8;padding:2px 8px;border-radius:6px;font-size:.7rem;font-weight:700;">📦 PICKING / ESTOQUISTA</span>`;
 
         // Callback do leitor global (Zebra laser ou digitação)
         window.currentScanCallback = (code, parsed) => this.checkScan(code, item, parsed);
@@ -194,7 +204,10 @@ window.PickingApp = {
                     <button class="m-btn m-btn-secondary" onclick="PickingApp.renderWaveList()" style="padding:6px 12px; font-size:.8rem;">
                         <span class="material-icons-round" style="font-size:1rem;">arrow_back</span> Sair
                     </button>
-                    <span style="font-weight:700; font-size:.9rem; color:var(--text-secondary);">${this.currentWave.id}</span>
+                    <span style="display:flex;align-items:center;gap:6px;">
+                        ${perfilBadge}
+                        <span style="font-weight:700; font-size:.9rem; color:var(--text-secondary);">${this.currentWave.id}</span>
+                    </span>
                 </div>
 
                 <!-- Banner de Rota e Endereço -->
@@ -341,7 +354,7 @@ window.PickingApp = {
                 }
             });
         } else if (window.WmsStore && window.WmsStore.atualizarPickingTask) {
-            window.WmsStore.atualizarPickingTask(item.id, { status: 'COLETADO' }).catch(() => {});
+            window.WmsStore.atualizarPickingTask(item.id, { status: 'COLETADO' }).catch(() => { });
         }
 
         // 3. Atualiza cache local
@@ -353,7 +366,7 @@ window.PickingApp = {
                 allLocal[idx].status = 'COLETADO';
                 localStorage.setItem('wms_picking' + suf, JSON.stringify(allLocal));
             }
-        } catch (_) {}
+        } catch (_) { }
 
         this.nextItem();
     },
@@ -405,7 +418,7 @@ window.PickingApp = {
                     dados: { status: 'CONFERÊNCIA', concluidaEm: new Date().toISOString() }
                 });
             } else if (window.WmsStore && window.WmsStore.atualizarOnda) {
-                window.WmsStore.atualizarOnda(this.currentWave.id, { status: 'CONFERÊNCIA' }).catch(() => {});
+                window.WmsStore.atualizarOnda(this.currentWave.id, { status: 'CONFERÊNCIA' }).catch(() => { });
             }
 
             try {
@@ -415,7 +428,7 @@ window.PickingApp = {
                     ondas[idx].status = 'CONFERÊNCIA';
                     localStorage.setItem('wms_ondas' + suf, JSON.stringify(ondas));
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
 
         if (window.Feedback) window.Feedback.vibrateSuccess();

@@ -328,6 +328,17 @@ window.WmsErpCatalog = (function () {
             if (porRef) return porRef;
             const porEan = await _req(st.index('ean').get(c));
             if (porEan) return porEan;
+            // Busca em códigos de barras de embalagens (Caixa Master / Múltiplos)
+            const todos = await _produtos();
+            const cUpper = c.toUpperCase();
+            for (const p of todos) {
+                if (Array.isArray(p.embalagens)) {
+                    const hit = p.embalagens.find(e => e && e.ean && String(e.ean).trim().toUpperCase() === cUpper);
+                    if (hit) {
+                        return { ...p, _matchedEmbalagem: hit, _fatorEmbalagem: Math.max(1, Number(hit.fator || 1)) };
+                    }
+                }
+            }
         } catch (_) {}
 
         if (/^\d{8,14}$/.test(c) && window.WmsMaxdataAuth) {
@@ -411,6 +422,106 @@ window.WmsErpCatalog = (function () {
     }
     const baixarSemEndereco   = (sku, qtd)       => _ajustarSemEndereco(sku, -Math.abs(Number(qtd) || 0));
     const devolverSemEndereco = (sku, qtd, info) => _ajustarSemEndereco(sku,  Math.abs(Number(qtd) || 0), info);
+
+    /**
+     * Reconcilia SEM ENDEREÇO de um SKU: saldo ERP − total endereçado no WMS (Picking + todos os Pulmões).
+     * Garante que inventariar múltiplos endereços abata o saldo pendente sem duplicar.
+     */
+    async function reconciliarSkuSemEndereco(sku) {
+        const s = String(sku || '').trim();
+        if (!s) return null;
+        const prod = await get(s).catch(() => null);
+        if (!prod) return null;
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        const raw = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
+        const addrs = Array.isArray(raw) ? raw : (raw.addresses || []);
+        const totalEnderecado = addrs
+            .filter(a => a.status === 'OCUPADO' && String(a.sku || '') === s)
+            .reduce((acc, a) => acc + Math.max(0, Number(a.qty || 0)), 0);
+        const novoSemEnd = Math.max(0, Number(prod.saldoErp || 0) - totalEnderecado);
+
+        const db = await _open();
+        const tx = db.transaction(ST_SEM, 'readwrite');
+        const st = tx.objectStore(ST_SEM);
+        if (novoSemEnd > 0) {
+            st.put({
+                sku: s,
+                descricao: prod.descricao || s,
+                unidade: prod.unidade || 'UN',
+                qtd: novoSemEnd,
+                origem: 'RECONCILIACAO_INV',
+                data: new Date().toISOString()
+            });
+        } else {
+            st.delete(s);
+        }
+        await _done(tx);
+        pushSemEnderecoCloud().catch(() => {});
+        try { window.dispatchEvent(new CustomEvent('wms:sem-endereco-atualizado', { detail: { sku: s, qtd: novoSemEnd } })); } catch (_) {}
+        return { sku: s, saldoErp: Number(prod.saldoErp || 0), totalEnderecado, semEndereco: novoSemEnd };
+    }
+
+    /** Salva embalagens (UN / Múltiplo / Caixa Master + EANs distintos) no produto e espelha no Firestore. */
+    async function setProductEmbalagens(sku, { caixaMaster = 0, embalagens = [] } = {}) {
+        const s = String(sku || '').trim();
+        if (!s) throw new Error('SKU inválido.');
+        const cleanEmb = (embalagens || [])
+            .map(e => ({
+                tipo: String(e.tipo || 'CX').toUpperCase(),
+                fator: Math.max(1, Number(e.fator || 1)),
+                ean: String(e.ean || '').trim()
+            }))
+            .filter(e => e.fator >= 1);
+        const mstrItem = cleanEmb.find(e => e.tipo === 'MSTR');
+        const mstrQty = Number(caixaMaster || (mstrItem ? mstrItem.fator : 0));
+
+        const db = await _open();
+        const prod = await get(s);
+        if (!prod) throw new Error('Produto não encontrado no catálogo.');
+        prod.caixaMaster = mstrQty > 1 ? mstrQty : 0;
+        prod.embalagens = cleanEmb;
+        const unitEmb = cleanEmb.find(e => e.tipo === 'UN' && e.ean);
+        if (unitEmb) prod.ean = unitEmb.ean;
+
+        const tx = db.transaction(ST_PROD, 'readwrite');
+        tx.objectStore(ST_PROD).put(prod);
+        await _done(tx);
+        _cache = null;
+
+        const fdb = _db();
+        if (fdb) {
+            await fdb.collection('tenants').doc(_tenantId()).collection('wms_config').doc('produtos_embalagens').set({
+                [`items.${s}`]: { caixaMaster: prod.caixaMaster, embalagens: cleanEmb, updatedAt: new Date().toISOString() }
+            }, { merge: true }).catch(e => console.warn('[WmsErpCatalog] embalagens Firestore:', e.message));
+        }
+        return prod;
+    }
+
+    async function _aplicarEmbalagensNuvem() {
+        const fdb = _db();
+        if (!fdb) return;
+        const snap = await fdb.collection('tenants').doc(_tenantId()).collection('wms_config').doc('produtos_embalagens').get().catch(() => null);
+        if (!snap || !snap.exists) return;
+        const itemsMap = snap.data()?.items || {};
+        const skus = Object.keys(itemsMap);
+        if (!skus.length) return;
+        const idb = await _open();
+        const tx = idb.transaction(ST_PROD, 'readwrite');
+        const st = tx.objectStore(ST_PROD);
+        for (const s of skus) {
+            const g = st.get(s);
+            g.onsuccess = () => {
+                const p = g.result;
+                if (p) {
+                    p.caixaMaster = itemsMap[s].caixaMaster || 0;
+                    p.embalagens = itemsMap[s].embalagens || [];
+                    st.put(p);
+                }
+            };
+        }
+        await _done(tx);
+        _cache = null;
+    }
 
     // ─── Clientes → Cadastro de Clientes do WMS ──────────────────
     /** clients: formato do MaxDataAdapter._mapClient ({ codigo, nome, fantasia, cnpj, cidade, uf, telefone, email }). */
@@ -580,6 +691,7 @@ window.WmsErpCatalog = (function () {
                     hidratarCatalogCloud().catch(e => console.warn('[WmsErpCatalog] catalogo:', e.message)),
                     hidratarSemEnderecoCloud().catch(e => console.warn('[WmsErpCatalog] semEndereco:', e.message))
                 ]);
+                await _aplicarEmbalagensNuvem().catch(() => {});
             } finally {
                 _hydratePromise = null;
             }
@@ -604,8 +716,8 @@ window.WmsErpCatalog = (function () {
     return {
         SEM_ENDERECO,
         syncProducts, count, get, list, saldoMap, findByCode, getMeta,
-        listSemEndereco, carregarSaldoInicial, baixarSemEndereco, devolverSemEndereco,
-        importClients, mapProduct,
+        listSemEndereco, carregarSaldoInicial, baixarSemEndereco, devolverSemEndereco, reconciliarSkuSemEndereco,
+        setProductEmbalagens, importClients, mapProduct,
         pushCatalogCloud, hidratarCatalogCloud,
         pushSemEnderecoCloud, hidratarSemEnderecoCloud,
         pushClientesCloud, hidratarClientesCloud, hidratarNuvem

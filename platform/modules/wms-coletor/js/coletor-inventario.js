@@ -23,13 +23,13 @@ window.ColetorInventario = (function () {
             const raw = localStorage.getItem('wms_config' + (window.getTenantSuffix ? window.getTenantSuffix() : ''));
             const cfg = raw ? JSON.parse(raw) : {};
             return {
-                tipoEnderec:         cfg.putaway?.tipoEnderec || 'FLUTUANTE',
+                tipoEnderec: cfg.putaway?.tipoEnderec || 'FLUTUANTE',
                 limitePickingPorSku: cfg.putaway?.limitePickingPorSku || 'UNICO',
-                acaoDivergencia:     cfg.putaway?.acaoDivergencia || 'ALERTAR',
-                permiteMisturaSku:   cfg.putaway?.permiteMisturaSku !== false,
-                enderecosFixos:      cfg.enderecoFixo || {}
+                acaoDivergencia: cfg.putaway?.acaoDivergencia || 'ALERTAR',
+                permiteMisturaSku: cfg.putaway?.permiteMisturaSku !== false,
+                enderecosFixos: cfg.enderecoFixo || {}
             };
-        } catch(_) {
+        } catch (_) {
             return { tipoEnderec: 'FLUTUANTE', limitePickingPorSku: 'UNICO', acaoDivergencia: 'ALERTAR', permiteMisturaSku: true, enderecosFixos: {} };
         }
     }
@@ -104,7 +104,7 @@ window.ColetorInventario = (function () {
                                     ${_currentEndereco}
                                 </div>
                                 <div style="font-size:.7rem;color:var(--text-secondary);">
-                                    Setor / Nível: <strong style="color:${_tipoEndereco==='PICKING'?'#38bdf8':'#f59e0b'};">${_tipoEndereco}</strong>
+                                    Setor / Nível: <strong style="color:${_tipoEndereco === 'PICKING' ? '#38bdf8' : '#f59e0b'};">${_tipoEndereco}</strong>
                                 </div>
                             </div>
                         </div>
@@ -150,7 +150,7 @@ window.ColetorInventario = (function () {
                             Peças neste Vão (${_itensNoVao.length})
                         </span>
                         <span style="font-size:.78rem;font-weight:700;color:#10b981;">
-                            Total: ${_itensNoVao.reduce((acc, i) => acc + (Number(i.quantidade)||0), 0)} un
+                            Total: ${_itensNoVao.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0)} un
                         </span>
                     </div>
 
@@ -251,25 +251,25 @@ window.ColetorInventario = (function () {
         try {
             const cadData = JSON.parse(localStorage.getItem('wms_cadastros') || '{}');
             const prods = cadData['produtos'] || [];
-            const p = prods.find(x => 
-                (x.codigo || '').toUpperCase() === c || 
-                (x.codigoFab || '').toUpperCase() === c || 
+            const p = prods.find(x =>
+                (x.codigo || '').toUpperCase() === c ||
+                (x.codigoFab || '').toUpperCase() === c ||
                 (x.barcode || '').toUpperCase() === c ||
                 (x.descricao || '').toUpperCase() === c
             );
             if (p) return { sku: p.codigo || p.codigoFab || c, descricao: p.descricao, fabricante: p.fabricante, barcode: p.barcode };
-        } catch(_) {}
+        } catch (_) { }
 
         // 2. Procurar em wms_produtos
         try {
             const wmsProds = JSON.parse(localStorage.getItem('wms_produtos') || '[]');
-            const p = wmsProds.find(x => 
-                (x.sku || '').toUpperCase() === c || 
-                (x.codigoFab || '').toUpperCase() === c || 
+            const p = wmsProds.find(x =>
+                (x.sku || '').toUpperCase() === c ||
+                (x.codigoFab || '').toUpperCase() === c ||
                 (x.barcode || '').toUpperCase() === c
             );
             if (p) return { sku: p.sku || c, descricao: p.descricao, fabricante: p.fabricante, barcode: p.barcode };
-        } catch(_) {}
+        } catch (_) { }
 
         // Fallback: assume o código bipado como o próprio SKU/Referência
         return { sku: c, descricao: 'Produto ' + c, fabricante: 'N/I', barcode: c };
@@ -288,14 +288,18 @@ window.ColetorInventario = (function () {
             try {
                 const erpProd = await window.WmsErpCatalog.findByCode(rawCode);
                 if (erpProd) {
+                    const fator = Number(erpProd._fatorEmbalagem || 1);
+                    const embTipo = erpProd._matchedEmbalagem?.tipo || '';
                     produto = {
                         sku: erpProd.sku || rawCode,
                         descricao: erpProd.descricao || produto.descricao,
                         fabricante: erpProd.fabricante || 'ERP',
-                        barcode: erpProd.ean || erpProd.codigoFab || rawCode
+                        barcode: erpProd.ean || erpProd.codigoFab || rawCode,
+                        fatorEmbalagem: fator,
+                        embalagemTipo: embTipo
                     };
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
         if (!produto) {
             showToast('Produto não identificado', 'error');
@@ -354,7 +358,7 @@ window.ColetorInventario = (function () {
                     ${alertaHtml}
                     <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:.5rem;">
                         <div>
-                            <div style="font-weight:800;font-size:.92rem;color:#38bdf8;">${produto.sku}</div>
+                            <div style="font-weight:800;font-size:.92rem;color:#38bdf8;">${produto.sku}${produto.fatorEmbalagem > 1 ? ` <span style="background:rgba(16,185,129,.2);color:#10b981;padding:1px 6px;border-radius:4px;font-size:.7rem;">📦 ${produto.embalagemTipo || 'CX'} = ${produto.fatorEmbalagem} UN</span>` : ''}</div>
                             <div style="font-size:.75rem;color:var(--text-secondary);">${produto.descricao}</div>
                             ${produto.fabricante ? `<div style="font-size:.7rem;color:#94a3b8;">Fab: <strong>${produto.fabricante}</strong></div>` : ''}
                         </div>
@@ -363,7 +367,7 @@ window.ColetorInventario = (function () {
 
                     <div style="display:flex;align-items:center;gap:.5rem;margin-top:.6rem;">
                         <button onclick="window.ColetorInventario.ajustarQtdConfirm(-1)" style="width:34px;height:34px;border-radius:6px;background:rgba(255,255,255,.1);border:none;color:white;font-size:1.1rem;cursor:pointer;">-</button>
-                        <input id="inv-qtd-confirm" type="number" value="1" min="1" 
+                        <input id="inv-qtd-confirm" type="number" value="${produto.fatorEmbalagem > 1 ? produto.fatorEmbalagem : 1}" min="1" 
                             style="flex:1;text-align:center;font-size:1.1rem;font-weight:700;padding:.4rem;border-radius:6px;background:#0f172a;color:white;border:1px solid #38bdf8;"
                             onkeydown="if(event.key==='Enter') window.ColetorInventario.confirmarInclusaoItem()">
                         <button onclick="window.ColetorInventario.ajustarQtdConfirm(1)" style="width:34px;height:34px;border-radius:6px;background:rgba(255,255,255,.1);border:none;color:white;font-size:1.1rem;cursor:pointer;">+</button>
@@ -456,7 +460,7 @@ window.ColetorInventario = (function () {
             }
         }
 
-        const qtdTotal = _itensNoVao.reduce((acc, i) => acc + (Number(i.quantidade)||0), 0);
+        const qtdTotal = _itensNoVao.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
         showToast(`✔ Vão ${_currentEndereco} salvo e sincronizado na Nuvem! (${qtdTotal} un)`, 'success');
         if (window.Feedback) window.Feedback.beep('success');
 

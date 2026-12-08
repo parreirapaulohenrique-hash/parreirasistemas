@@ -358,12 +358,14 @@ window.put_confirmarEndereco = async function(taskId, sku) {
             const isArr = Array.isArray(rawAddrs);
             const addrs = isArr ? rawAddrs : (rawAddrs.addresses || []);
             const addr  = addrs.find(e => (e.id || e.address || '').trim().toUpperCase() === endereco);
+            let novaQtd = qtd;
             if (addr) {
+                novaQtd = (Number(addr.qty) || 0) + qtd;
                 addr.status = 'OCUPADO';
                 addr.sku = taskSku;
                 addr.product = taskDesc;
                 addr.descricao = taskDesc;
-                addr.qty = (addr.qty || 0) + qtd;
+                addr.qty = novaQtd;
                 addr.lote = taskLote || addr.lote || '';
                 localStorage.setItem('wms_mock_data' + suf, JSON.stringify(isArr ? addrs : { addresses: addrs }));
             }
@@ -373,12 +375,15 @@ window.put_confirmarEndereco = async function(taskId, sku) {
                     sku: taskSku,
                     produto: taskDesc,
                     descricao: taskDesc,
-                    qty: qtd,
-                    quantidade: qtd,
+                    qty: novaQtd,
+                    quantidade: novaQtd,
                     lote: taskLote,
                     armazenadoEm: fim,
                     operador: sessao.nome || sessao.login || 'Operador'
                 });
+            }
+            if (taskSku && window.WmsErpCatalog && typeof window.WmsErpCatalog.reconciliarSkuSemEndereco === 'function') {
+                window.WmsErpCatalog.reconciliarSkuSemEndereco(taskSku).catch(() => {});
             }
         } catch(e) { console.warn('[Putaway Coletor] updateAddress:', e); }
 

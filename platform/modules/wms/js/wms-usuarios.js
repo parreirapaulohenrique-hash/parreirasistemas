@@ -87,6 +87,14 @@ window.WmsUsuarios = (function () {
                             <label class="form-label">ID MaxData (Conferente) <span style="font-size:.75rem;color:var(--text-secondary);">(preenchido ao importar do MaxData)</span></label>
                             <input type="number" id="mu-maxdata-id" class="form-control" placeholder="Ex: 12 — opcional">
                         </div>
+                        <div>
+                            <label class="form-label">Função Operacional (Coletor / Picking)</label>
+                            <select id="mu-funcao-op" class="form-control">
+                                <option value="geral">Geral (Todas as tarefas)</option>
+                                <option value="estoquista">Estoquista (Coleta em Picking)</option>
+                                <option value="empilhadeira">Operador de Empilhadeira (Pulmão / Caixa Master)</option>
+                            </select>
+                        </div>
                         <div id="mu-ativo-grupo" style="display:flex;align-items:center;gap:.5rem;">
                             <input type="checkbox" id="mu-ativo" checked style="width:16px;height:16px;">
                             <label for="mu-ativo" style="margin:0;cursor:pointer;">Usuário ativo</label>
@@ -132,6 +140,7 @@ window.WmsUsuarios = (function () {
                             <th>Nome</th>
                             <th>ID MaxData</th>
                             <th>Perfil</th>
+                            <th>Função Op.</th>
                             <th>PIN Coletor</th>
                             <th>Status</th>
                             <th style="text-align:right;">Ações</th>
@@ -148,6 +157,7 @@ window.WmsUsuarios = (function () {
                                     ${roleLabel[u.role] || u.role}
                                 </span>
                             </td>
+                            <td style="font-size:.78rem;">${u.funcaoOperacional === 'empilhadeira' ? '🚜 Empilhadeira' : (u.funcaoOperacional === 'estoquista' ? '📦 Estoquista' : 'Geral')}</td>
                             <td style="font-family:monospace;font-size:.82rem;">${u.pin ? '••••' : '—'}</td>
                             <td>
                                 <span style="font-size:.75rem;font-weight:600;color:${u.ativo ? '#10b981' : '#ef4444'};">
@@ -189,6 +199,7 @@ window.WmsUsuarios = (function () {
         document.getElementById('mu-role').value = 'operator';
         document.getElementById('mu-pin').value = '';
         document.getElementById('mu-maxdata-id').value = '';
+        if (document.getElementById('mu-funcao-op')) document.getElementById('mu-funcao-op').value = 'geral';
         document.getElementById('mu-ativo').checked = true;
         document.getElementById('mu-senha-grupo').style.display = 'block';
         document.getElementById('mu-ativo-grupo').style.display = 'none';
@@ -208,6 +219,7 @@ window.WmsUsuarios = (function () {
         document.getElementById('mu-role').value = u.role;
         document.getElementById('mu-pin').value = u.pin || '';
         document.getElementById('mu-maxdata-id').value = u.maxdataId || '';
+        if (document.getElementById('mu-funcao-op')) document.getElementById('mu-funcao-op').value = u.funcaoOperacional || 'geral';
         document.getElementById('mu-ativo').checked = u.ativo;
         document.getElementById('mu-senha-grupo').style.display = 'none';
         document.getElementById('mu-ativo-grupo').style.display = 'flex';
@@ -240,6 +252,7 @@ window.WmsUsuarios = (function () {
         const role  = document.getElementById('mu-role').value;
         const pin   = document.getElementById('mu-pin').value.trim();
         const maxdataId = Number(document.getElementById('mu-maxdata-id')?.value || 0) || null;
+        const funcaoOperacional = document.getElementById('mu-funcao-op')?.value || 'geral';
         const ativo = document.getElementById('mu-ativo').checked;
 
         const erroEl = document.getElementById('mu-erro');
@@ -263,12 +276,13 @@ window.WmsUsuarios = (function () {
             if (!uid) {
                 // CRIAR
                 await ParreiraAuth.criarUsuario(tenantId, { nome, login, senha, role, pin });
-                if (maxdataId) {
-                    await ParreiraAuth.atualizarUsuario(tenantId, login.toLowerCase(), { maxdataId });
-                }
+                await ParreiraAuth.atualizarUsuario(tenantId, login.toLowerCase(), {
+                    funcaoOperacional,
+                    ...(maxdataId ? { maxdataId } : {})
+                });
             } else {
                 // ATUALIZAR
-                await ParreiraAuth.atualizarUsuario(tenantId, uid, { nome, role, pin, ativo, ...(maxdataId ? { maxdataId } : {}) });
+                await ParreiraAuth.atualizarUsuario(tenantId, uid, { nome, role, pin, ativo, funcaoOperacional, ...(maxdataId ? { maxdataId } : {}) });
             }
 
             fecharModal();

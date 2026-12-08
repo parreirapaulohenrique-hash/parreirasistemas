@@ -1,6 +1,6 @@
 {
-  "version": "2.10.0",
-  "date": "2026-12-07",
-  "build": "20261207-1750",
-  "last_change": "Ponte WMS Expedição → Despacho Logístico (dispatches_db), importação de usuários/conferentes do MaxData (GET /v2/users) preservando o mesmo ID numérico como conferidorId na baixa de NF (markaschecked), e isolamento por filial (getBranchSuffix) no Coletor"
+  "version": "2.11.0",
+  "date": "2026-12-08",
+  "build": "20261208-0953",
+  "last_change": "Implantação Central: Inventário multi-endereço reconciliando SEM ENDEREÇO (= Saldo ERP − Σ Endereçado); Embalagens/Múltiplos/Caixa Master com códigos de barras distintos por produto; Quebra configurável Picking/Pulmão/Caixa Master condicionada à ociosidade da empilhadeira (Estoquista vs Empilhadeira no Coletor); Sync Automático por Setor (Recebimento 5min, Pedidos/Saída e Caixa/NF-e em segundos)"
 }

@@ -342,7 +342,7 @@
                         method: 'POST',
                         body: JSON.stringify({ id: adjustmentId }),
                         signal: AbortSignal.timeout(15000)
-                    }).catch(() => {});
+                    }).catch(() => { });
 
                     _addSyncLog(entity, 'wms→erp', 'ok', `Maxdata ajuste #${adjustmentId}: SKU ${produtoId} (${diff >= 0 ? '+' : ''}${diff})`);
                     return { status: 'ok', adjustmentId, message: `Ajuste #${adjustmentId} concluído no Maxdata.` };
@@ -596,121 +596,179 @@
 })();
 
 // =============================================================
-// WmsMaxdataPoller — Sync em Tempo Real com Maxdata
-// Polling de GET /entry a cada 30s. Detecta novas NFs e emite
-// o CustomEvent 'maxdata-novas-nfs' para o WMS reagir.
+// WmsMaxdataPoller — Sync Automático por Setor com MaxData
+// • Recebimento (NFs de Entrada): padrão 5 min (300s)
+// • Expedição (Pedidos de Venda): padrão 15s
+// • Caixa / Retorno Fiscal (NF-e faturada): padrão 15s
 // =============================================================
 window.WmsMaxdataPoller = (function () {
     'use strict';
 
-    const POLL_MS = 30000;  // 30 segundos
     const IC_KEY = () => 'wms_integration_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
     const KNOWN_KEY = () => 'wms_maxdata_known_entries' + (window.getTenantSuffix ? window.getTenantSuffix() : '');
 
-    let _intervalId = null;
+    let _tEntrada = null, _tSaida = null, _tFiscal = null;
     let _isActive = false;
 
-    // ── Auth helper: delega ao WmsMaxdataAuth (cache + renovação + retry 401) ──
+    function getIntervals() {
+        const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
+        const s = ic.syncSetores || {};
+        return {
+            entradaSeg: Math.max(30, Number(s.entradaSeg || 300)), // padrão 5 min
+            saidaSeg:   Math.max(5,  Number(s.saidaSeg   || 15)),  // padrão 15s
+            fiscalSeg:  Math.max(5,  Number(s.fiscalSeg  || 15))   // padrão 15s
+        };
+    }
+
+    function setIntervals({ entradaSeg, saidaSeg, fiscalSeg }) {
+        const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
+        ic.syncSetores = {
+            entradaSeg: Math.max(30, Number(entradaSeg || 300)),
+            saidaSeg:   Math.max(5,  Number(saidaSeg   || 15)),
+            fiscalSeg:  Math.max(5,  Number(fiscalSeg  || 15))
+        };
+        localStorage.setItem(IC_KEY(), JSON.stringify(ic));
+        if (_isActive) { stop(true); start(); }
+    }
+
     async function _token() {
         const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
         const cfg = ic.connectorConfig || {};
-        if (!cfg.baseUrl || !cfg.empId || !cfg.terminal)
-            throw new Error('Maxdata não configurado.');
+        if (!cfg.baseUrl || !cfg.empId || !cfg.terminal) throw new Error('Maxdata não configurado.');
         const token = await window.WmsMaxdataAuth.getToken();
         return { token, ic, cfg };
     }
 
-    // ── Um ciclo de polling ───────────────────────────────────
-    async function _poll() {
+    // 1. Setor Recebimento (5 min)
+    async function _pollEntrada() {
         try {
             const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
             if (ic.connectorId !== 'maxdata') return;
-
             await _token();
-
             const resp = await window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl('entry'), {
-                method: 'GET',
-                signal: AbortSignal.timeout(12000)
+                method: 'GET', signal: AbortSignal.timeout(12000)
             });
             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
             const raw = await resp.json();
             const entries = Array.isArray(raw) ? raw : (raw.docs || raw.data || raw.results || []);
-
-            // Detectar NFs novas
             const knownIds = new Set(JSON.parse(localStorage.getItem(KNOWN_KEY()) || '[]'));
             const newEntries = entries.filter(e => !knownIds.has(String(e.id)));
-
             if (newEntries.length > 0) {
                 localStorage.setItem(KNOWN_KEY(), JSON.stringify(entries.map(e => String(e.id))));
                 window.dispatchEvent(new CustomEvent('maxdata-novas-nfs', { detail: { entries: newEntries } }));
-                if (window.WmsIntegration) {
-                    window.WmsIntegration._emit?.('maxdata-novas-nfs', { count: newEntries.length });
-                }
-                console.log(`📥 [Maxdata Poller] ${newEntries.length} nova(s) NF(s) detectada(s).`);
+                if (window.WmsIntegration) window.WmsIntegration._emit?.('maxdata-novas-nfs', { count: newEntries.length });
             }
-
-            // Persiste última sync
             const icUpd = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
             icUpd.pollingLastSync = new Date().toISOString();
             icUpd.pollingNfCount = entries.length;
             localStorage.setItem(IC_KEY(), JSON.stringify(icUpd));
-
-            // Atualiza badge na UI se visível
             const badge = document.getElementById('maxdata-poll-badge');
             const counter = document.getElementById('maxdata-poll-count');
             if (badge) badge.textContent = `Última sync: ${new Date().toLocaleTimeString('pt-BR')}`;
             if (counter) counter.textContent = `${entries.length} NF(s) no Maxdata`;
-
         } catch (err) {
-            console.warn('[WmsMaxdataPoller] Erro no poll:', err.message);
-            const badge = document.getElementById('maxdata-poll-badge');
-            if (badge) badge.textContent = `Erro: ${err.message}`;
+            console.warn('[MaxdataPoller/Entrada]:', err.message);
         }
     }
 
-    // ── API pública ───────────────────────────────────────────
-    return {
-        isActive() { return _isActive; },
-
-        async start() {
-            if (_isActive) return;
-            _isActive = true;
-            // Persiste estado
+    // 2. Setor Expedição / Pedidos de Venda (segundos)
+    async function _pollPedidosSaida() {
+        try {
             const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
-            ic.pollingAtivo = true;
-            localStorage.setItem(IC_KEY(), JSON.stringify(ic));
-            // Poll imediato + intervalo
-            await _poll();
-            _intervalId = setInterval(_poll, POLL_MS);
-            console.log(`🟢 [WmsMaxdataPoller] Ativo — intervalo ${POLL_MS / 1000}s`);
-        },
+            if (ic.connectorId !== 'maxdata') return;
+            if (typeof window.sincronizarPedidosERP === 'function') {
+                await window.sincronizarPedidosERP({ silent: true });
+            }
+        } catch (err) {
+            console.warn('[MaxdataPoller/Saída]:', err.message);
+        }
+    }
 
-        stop() {
-            if (_intervalId) { clearInterval(_intervalId); _intervalId = null; }
-            _isActive = false;
+    // 3. Setor Caixa / Retorno Fiscal para Expedição (segundos)
+    async function _pollRetornoFiscal() {
+        try {
+            const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
+            if (ic.connectorId !== 'maxdata') return;
+            await _token();
+            const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+            const erpVendasKey = 'erp_vendas' + suf;
+            const pedKey = 'wms_pedidos' + suf;
+            const erpVendas = JSON.parse(localStorage.getItem(erpVendasKey) || '[]');
+            const pedidos = JSON.parse(localStorage.getItem(pedKey) || '[]');
+
+            const pendentesFiscais = erpVendas.filter(v => !v.chaveNFe && v.status !== 'despachado').slice(0, 10);
+            if (!pendentesFiscais.length) return;
+
+            let atualizou = 0;
+            await Promise.all(pendentesFiscais.map(async (v) => {
+                try {
+                    const r = await window.WmsMaxdataAuth.fetch(window.WmsMaxdataAuth.buildUrl(`fiscal/venda/${v.id}`), {
+                        method: 'GET', signal: AbortSignal.timeout(8000)
+                    });
+                    if (!r.ok) return;
+                    const f = await r.json();
+                    if (f && f.chave) {
+                        v.chaveNFe = f.chave;
+                        v.numeroNf = f.nrNum ? String(f.nrNum) : v.numeroNf;
+                        const ped = pedidos.find(p => String(p.id) === String(v.id));
+                        if (ped) { ped.chaveNFe = f.chave; ped.numeroNf = v.numeroNf; }
+                        atualizou++;
+                    }
+                } catch (_) {}
+            }));
+            if (atualizou > 0) {
+                localStorage.setItem(erpVendasKey, JSON.stringify(erpVendas));
+                localStorage.setItem(pedKey, JSON.stringify(pedidos));
+                window.dispatchEvent(new CustomEvent('wms-fiscal-atualizado', { detail: { count: atualizou } }));
+                console.log(`🧾 [MaxdataPoller/Caixa] ${atualizou} NF-e(s) faturada(s) retornada(s) para Expedição!`);
+            }
+        } catch (err) {
+            console.warn('[MaxdataPoller/Caixa]:', err.message);
+        }
+    }
+
+    function stop(keepPersist = false) {
+        if (_tEntrada) { clearInterval(_tEntrada); _tEntrada = null; }
+        if (_tSaida)   { clearInterval(_tSaida);   _tSaida   = null; }
+        if (_tFiscal)  { clearInterval(_tFiscal);  _tFiscal  = null; }
+        _isActive = false;
+        if (!keepPersist) {
             const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
             ic.pollingAtivo = false;
             localStorage.setItem(IC_KEY(), JSON.stringify(ic));
-            console.log('🔴 [WmsMaxdataPoller] Desativado.');
-        },
+        }
+    }
 
-        async toggle() {
-            if (_isActive) { this.stop(); return false; }
-            await this.start(); return true;
-        },
+    async function start() {
+        if (_isActive) return;
+        _isActive = true;
+        const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
+        ic.pollingAtivo = true;
+        localStorage.setItem(IC_KEY(), JSON.stringify(ic));
+        const iv = getIntervals();
+        _pollEntrada();
+        _tEntrada = setInterval(_pollEntrada, iv.entradaSeg * 1000);
+        _tSaida   = setInterval(_pollPedidosSaida, iv.saidaSeg * 1000);
+        _tFiscal  = setInterval(_pollRetornoFiscal, iv.fiscalSeg * 1000);
+        console.log(`🟢 [WmsMaxdataPoller] Sync Automático ativo — Entrada: ${iv.entradaSeg}s | Saída: ${iv.saidaSeg}s | Caixa/NF-e: ${iv.fiscalSeg}s`);
+    }
 
-        // Chamado no DOMContentLoaded para retomar se estava ativo
+    return {
+        isActive() { return _isActive; },
+        getIntervals, setIntervals,
+        start,
+        stop: () => stop(false),
+        async toggle() { if (_isActive) { stop(false); return false; } await start(); return true; },
         restore() {
             const ic = JSON.parse(localStorage.getItem(IC_KEY()) || '{}');
-            if (ic.connectorId === 'maxdata' && ic.pollingAtivo) {
-                console.log('♻️ [WmsMaxdataPoller] Retomando sessão anterior...');
+            // Sync automático habilitado por padrão para MaxData (a menos que explicitamente desligado)
+            if (ic.connectorId === 'maxdata' && ic.pollingAtivo !== false) {
                 this.start();
             }
         }
     };
 })();
 
-// Auto-restore quando página carregar
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => window.WmsMaxdataPoller.restore());
 } else {

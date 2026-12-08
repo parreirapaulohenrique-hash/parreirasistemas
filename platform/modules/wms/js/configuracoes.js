@@ -493,19 +493,29 @@ function renderCfgSeparacao(container) {
                 </div>
             </div>
             <div style="padding:0 1.5rem 1.5rem;">
-                <h4 style="font-size:0.85rem; margin-bottom:0.75rem;">Opções</h4>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+                <h4 style="font-size:0.85rem; margin-bottom:0.75rem;">Opções & Quebra Picking / Pulmão (Empilhadeira vs Estoquista)</h4>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem; margin-bottom:1rem;">
                     ${[
             ['cfgShortPicking', 'Permitir Short Picking', sep.shortPicking || false],
             ['cfgSubstituicao', 'Sugerir Substituição (falta)', sep.substituicao || false],
             ['cfgRecontagem', 'Recontagem em Divergência', sep.recontagem !== false],
-            ['cfgBipObrig', 'Bipagem Obrigatória', sep.bipObrig !== false]
+            ['cfgBipObrig', 'Bipagem Obrigatória', sep.bipObrig !== false],
+            ['cfgQuebrarSaldo', 'Quebrar Picking → Pulmão quando saldo do Picking for insuficiente', sep.quebrarPorSaldo !== false],
+            ['cfgQuebrarMaster', 'Quebrar pedido ≥ Caixa Master (Pulmão fechado + Picking fracionado)', sep.quebrarCaixaMaster !== false],
+            ['cfgRotearPerfil', 'Rotear Pulmão → Coletor Empilhadeira e Picking → Estoquista', sep.rotearPorPerfil !== false]
         ].map(([id, label, checked]) => `
-                        <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.85rem;">
+                        <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.83rem;">
                             <input type="checkbox" id="${id}" ${checked ? 'checked' : ''} style="accent-color:var(--wms-primary);">
                             ${label}
                         </label>
                     `).join('')}
+                </div>
+                <div style="background:var(--bg-hover);padding:0.85rem 1rem;border-radius:8px;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+                    <label style="font-size:0.82rem;font-weight:600;" for="cfgEmpMaxTarefas">
+                        Ativar quebra por Caixa Master somente quando fila da Empilhadeira tiver menos de:
+                    </label>
+                    <input type="number" id="cfgEmpMaxTarefas" class="form-input" min="0" value="${sep.empilhadeiraMaxTarefas ?? 5}" style="width:90px;">
+                    <span style="font-size:0.75rem;color:var(--text-secondary);">tarefa(s) pendente(s) (0 = sempre ativa)</span>
                 </div>
             </div>
         </div>
@@ -522,7 +532,11 @@ window.salvarCfgSep = function () {
         shortPicking: document.getElementById('cfgShortPicking').checked,
         substituicao: document.getElementById('cfgSubstituicao').checked,
         recontagem: document.getElementById('cfgRecontagem').checked,
-        bipObrig: document.getElementById('cfgBipObrig').checked
+        bipObrig: document.getElementById('cfgBipObrig').checked,
+        quebrarPorSaldo: document.getElementById('cfgQuebrarSaldo').checked,
+        quebrarCaixaMaster: document.getElementById('cfgQuebrarMaster').checked,
+        rotearPorPerfil: document.getElementById('cfgRotearPerfil').checked,
+        empilhadeiraMaxTarefas: Number(document.getElementById('cfgEmpMaxTarefas').value || 0)
     };
     saveWmsConfig(cfg);
     alert('✅ Regras de separação salvas!');

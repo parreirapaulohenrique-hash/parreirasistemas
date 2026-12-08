@@ -380,11 +380,11 @@ async function renderProdutosErp(container, totalCatalogo) {
                         <tr>
                             <th>SKU</th><th>Ref. Fabricante</th><th>Descrição</th><th>Grupo</th><th>Fabricante</th><th>UN</th>
                             <th style="text-align:right;">Peso (kg)</th><th style="text-align:right;">A × L × P (cm)</th>
-                            <th style="text-align:right;">Saldo ERP</th><th>Ativo</th>
+                            <th style="text-align:right;">Saldo ERP</th><th>Embalagens / Master</th><th>Ativo</th>
                         </tr>
                     </thead>
                     <tbody id="prodErpBody">
-                        <tr><td colspan="10" style="text-align:center; padding:2rem; color:var(--text-secondary);">Carregando catálogo...</td></tr>
+                        <tr><td colspan="11" style="text-align:center; padding:2rem; color:var(--text-secondary);">Carregando catálogo...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -411,6 +411,9 @@ async function prodErpCarregar() {
         const saldo = Number(p.saldoErp || 0);
         const cor   = saldo > 0 ? '#10b981' : saldo < 0 ? '#ef4444' : 'var(--text-secondary)';
         const dim   = (p.altura || p.largura || p.profundidade) ? `${fmt(p.altura)} × ${fmt(p.largura)} × ${fmt(p.profundidade)}` : '-';
+        const mstr = Number(p.caixaMaster || 0);
+        const qtdEmb = Array.isArray(p.embalagens) ? p.embalagens.length : 0;
+        const embResumo = mstr > 1 ? `Master ${mstr}${qtdEmb > 1 ? ` (+${qtdEmb - 1})` : ''}` : (qtdEmb > 0 ? `${qtdEmb} emb.` : 'Configurar');
         return `<tr>
             <td style="font-family:monospace; font-weight:600;">${_escCad(p.sku)}</td>
             <td style="font-family:monospace;">${_escCad(p.codigoFab) || '-'}</td>
@@ -421,9 +424,14 @@ async function prodErpCarregar() {
             <td style="text-align:right;">${p.pesoBruto ? fmt(p.pesoBruto) : '-'}</td>
             <td style="text-align:right; font-size:.8rem;">${dim}</td>
             <td style="text-align:right; font-weight:700; color:${cor};">${fmt(saldo)}</td>
+            <td>
+                <button class="btn btn-secondary" style="padding:2px 8px; font-size:0.72rem;" onclick="prodErpEditarEmbalagens('${_escCad(p.sku)}')">
+                    📦 ${embResumo}
+                </button>
+            </td>
             <td><span style="color:${p.ativo ? 'var(--success)' : 'var(--danger)'};">${p.ativo ? 'Sim' : 'Não'}</span></td>
         </tr>`;
-    }).join('') : `<tr><td colspan="10" style="text-align:center; padding:2rem; color:var(--text-secondary);">Nenhum produto encontrado.</td></tr>`;
+    }).join('') : `<tr><td colspan="11" style="text-align:center; padding:2rem; color:var(--text-secondary);">Nenhum produto encontrado.</td></tr>`;
 
     if (pager) pager.innerHTML = `
         <span>${r.total.toLocaleString('pt-BR')} produto(s) • página ${r.page} de ${r.pages}</span>
@@ -442,6 +450,84 @@ window.prodErpPagina       = function (p)  { _prodErp.page = Math.max(1, p); pro
 window.prodErpVerManuais   = function () {
     const c = document.getElementById('view-dynamic');
     if (c) renderCadGrid(c, CAD_CONFIG['cad-prod-cadastro'], getCadastroData().produtos || [], 'cad-prod-cadastro');
+};
+
+// Modal de Embalagens / Múltiplos / Caixa Master + Códigos de Barras por Embalagem
+window.prodErpEditarEmbalagens = async function (sku) {
+    if (!window.WmsErpCatalog) return;
+    const p = await window.WmsErpCatalog.get(sku);
+    if (!p) return alert('Produto não encontrado.');
+    const existing = Array.isArray(p.embalagens) && p.embalagens.length
+        ? p.embalagens
+        : [
+            { tipo: 'UN', fator: 1, ean: p.ean || '' },
+            ...(p.caixaMaster > 1 ? [{ tipo: 'MSTR', fator: p.caixaMaster, ean: '' }] : [])
+          ];
+
+    const old = document.getElementById('modalProdEmb');
+    if (old) old.remove();
+
+    const rowHtml = (e) => `
+        <tr class="emb-row">
+            <td>
+                <select class="form-input emb-tipo" style="padding:4px 6px;">
+                    <option value="UN" ${e.tipo === 'UN' ? 'selected' : ''}>UN (Unidade)</option>
+                    <option value="CX" ${e.tipo === 'CX' ? 'selected' : ''}>CX (Múltiplo / Display)</option>
+                    <option value="MSTR" ${e.tipo === 'MSTR' ? 'selected' : ''}>MSTR (Caixa Master)</option>
+                </select>
+            </td>
+            <td><input type="number" class="form-input emb-fator" min="1" value="${Number(e.fator || 1)}" style="width:90px;padding:4px 6px;text-align:center;"></td>
+            <td><input type="text" class="form-input emb-ean" value="${_escCad(e.ean || '')}" placeholder="Código de barras (EAN/DUN-14)" style="width:100%;padding:4px 6px;font-family:monospace;"></td>
+            <td><button type="button" class="btn btn-secondary" style="padding:2px 8px;color:#ef4444;" onclick="this.closest('tr').remove()">✕</button></td>
+        </tr>`;
+
+    const modal = document.createElement('div');
+    modal.id = 'modalProdEmb';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9500;display:flex;align-items:center;justify-content:center;';
+    modal.innerHTML = `
+        <div class="card" style="width:min(640px,95vw);max-height:90vh;overflow-y:auto;">
+            <div class="card-header">
+                <h3 style="margin:0;font-size:0.95rem;">📦 Embalagens & Caixa Master — ${_escCad(p.sku)}</h3>
+                <button class="btn btn-secondary" style="padding:2px 8px;" onclick="document.getElementById('modalProdEmb').remove()">✕</button>
+            </div>
+            <div style="padding:1.25rem;">
+                <div style="font-size:0.85rem;margin-bottom:1rem;color:var(--text-secondary);">
+                    <strong style="color:var(--text-primary);">${_escCad(p.descricao)}</strong><br>
+                    Cadastre abaixo os múltiplos (UN, CX, Caixa Master) e o código de barras específico de cada um. O Coletor reconhece automaticamente o fator ao bipar!
+                </div>
+                <table class="data-table" style="width:100%;margin-bottom:0.75rem;">
+                    <thead><tr><th>Tipo</th><th>Qtd Unidades</th><th>Código de Barras (EAN / DUN-14)</th><th></th></tr></thead>
+                    <tbody id="embRowsBody">${existing.map(rowHtml).join('')}</tbody>
+                </table>
+                <button type="button" class="btn btn-secondary" style="font-size:0.8rem;margin-bottom:1rem;"
+                    onclick="document.getElementById('embRowsBody').insertAdjacentHTML('beforeend', \`${rowHtml({ tipo: 'CX', fator: 10, ean: '' }).replace(/`/g, '\\`')}\`)">
+                    + Adicionar Embalagem / Múltiplo
+                </button>
+                <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('modalProdEmb').remove()">Cancelar</button>
+                    <button type="button" class="btn btn-primary" onclick="prodErpSalvarEmbalagens('${_escCad(p.sku)}')">💾 Salvar Embalagens</button>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(modal);
+};
+
+window.prodErpSalvarEmbalagens = async function (sku) {
+    const rows = [...document.querySelectorAll('#embRowsBody .emb-row')];
+    const embalagens = rows.map(r => ({
+        tipo: r.querySelector('.emb-tipo').value,
+        fator: Number(r.querySelector('.emb-fator').value || 1),
+        ean: r.querySelector('.emb-ean').value.trim()
+    }));
+    const mstr = embalagens.find(e => e.tipo === 'MSTR');
+    await window.WmsErpCatalog.setProductEmbalagens(sku, {
+        caixaMaster: mstr ? mstr.fator : 0,
+        embalagens
+    });
+    const m = document.getElementById('modalProdEmb');
+    if (m) m.remove();
+    prodErpCarregar();
+    alert('✅ Embalagens e Caixa Master salvas e sincronizadas!');
 };
 
 

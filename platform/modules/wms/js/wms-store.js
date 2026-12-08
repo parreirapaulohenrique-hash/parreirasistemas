@@ -13,8 +13,8 @@ window.WmsStore = (function () {
     function _tid() {
         // Tenta getTenantId primeiro; fallback para sessão (timing issue no carregamento inicial)
         const tid = window.ParreiraAuth?.getTenantId?.()
-                 || window.ParreiraAuth?.getSessao?.()?.tenantId
-                 || null;
+            || window.ParreiraAuth?.getSessao?.()?.tenantId
+            || null;
         if (!tid) throw new Error('WmsStore: usuário não autenticado.');
         return tid;
     }
@@ -43,12 +43,12 @@ window.WmsStore = (function () {
     /** Cria um novo recebimento no Firestore. */
     async function criarRecebimento(dados) {
         const tid = _tid();
-        const id  = dados.id || ('REC-' + Date.now());
+        const id = dados.id || ('REC-' + Date.now());
         await _receiptsCol(tid).doc(id).set({
             ...dados,
             id,
-            tenantId:     tid,
-            criadoEm:     TS(),
+            tenantId: tid,
+            criadoEm: TS(),
             atualizadoEm: TS()
         });
         return id;
@@ -85,7 +85,7 @@ window.WmsStore = (function () {
      */
     async function salvarLeituras(id, leituras) {
         await _receiptsCol(_tid()).doc(id).update({
-            _leituras:    leituras,
+            _leituras: leituras,
             atualizadoEm: TS()
         });
     }
@@ -96,9 +96,9 @@ window.WmsStore = (function () {
             status,
             itensConferidos,
             operadorConferencia: operador,
-            conferenciaInicio:   inicio,
-            conferenciaFim:      fim,
-            atualizadoEm:        TS()
+            conferenciaInicio: inicio,
+            conferenciaFim: fim,
+            atualizadoEm: TS()
         });
     }
 
@@ -106,10 +106,10 @@ window.WmsStore = (function () {
 
     /** Cria tarefas de putaway para os itens conferidos. */
     async function criarPutaway(tasks) {
-        const tid   = _tid();
+        const tid = _tid();
         const batch = _db().batch();
         tasks.forEach(t => {
-            const ref = _putawayCol(tid).doc(t.id || ('PUT-' + Date.now() + '-' + Math.random().toString(36).slice(2,6)));
+            const ref = _putawayCol(tid).doc(t.id || ('PUT-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)));
             batch.set(ref, { ...t, tenantId: tid, criadoEm: TS() });
         });
         await batch.commit();
@@ -119,7 +119,7 @@ window.WmsStore = (function () {
     async function listarPutaway(filtros = {}) {
         let q = _putawayCol(_tid());
         if (filtros.status) q = q.where('status', '==', filtros.status);
-        if (filtros.sku)    q = q.where('sku',    '==', filtros.sku);
+        if (filtros.sku) q = q.where('sku', '==', filtros.sku);
         if (filtros.limite) q = q.limit(filtros.limite);
         const snap = await q.get();
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -175,19 +175,19 @@ window.WmsStore = (function () {
      * Retorna array classificado.
      */
     async function calcularEPersistirCurva() {
-        const cfg       = JSON.parse(localStorage.getItem('wms_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
-        const cortes    = cfg.putaway?.cortesABC || { a: 10, b: 30, c: 70 };
-        const acessos   = await listarAcessosPicking();
-        const total     = acessos.length;
+        const cfg = JSON.parse(localStorage.getItem('wms_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+        const cortes = cfg.putaway?.cortesABC || { a: 10, b: 30, c: 70 };
+        const acessos = await listarAcessosPicking();
+        const total = acessos.length;
 
-        const tid   = _tid();
+        const tid = _tid();
         const batch = _db().batch();
 
         acessos.forEach((item, idx) => {
-            const pct  = total > 0 ? ((idx + 1) / total) * 100 : 100;
+            const pct = total > 0 ? ((idx + 1) / total) * 100 : 100;
             let curva = 'D';
-            if (pct <= cortes.a)                        curva = 'A';
-            else if (pct <= cortes.a + cortes.b)        curva = 'B';
+            if (pct <= cortes.a) curva = 'A';
+            else if (pct <= cortes.a + cortes.b) curva = 'B';
             else if (pct <= cortes.a + cortes.b + cortes.c) curva = 'C';
 
             const ref = _acessosCol(tid).doc(item.sku);
@@ -223,7 +223,7 @@ window.WmsStore = (function () {
     /** Cria um registro de divergência originado de uma conferência. */
     async function criarDivergencia(dados) {
         const tid = _tid();
-        const id  = dados.id || ('DIV-' + Date.now());
+        const id = dados.id || ('DIV-' + Date.now());
         await _divCol(tid).doc(id).set({
             ...dados, id, tenantId: tid,
             criadoEm: TS(), atualizadoEm: TS()
@@ -234,9 +234,9 @@ window.WmsStore = (function () {
     /** Lista divergências com filtros opcionais (status, recebimentoId). */
     async function listarDivergencias(filtros = {}) {
         let q = _divCol(_tid());
-        if (filtros.status)        q = q.where('status', '==', filtros.status);
+        if (filtros.status) q = q.where('status', '==', filtros.status);
         if (filtros.recebimentoId) q = q.where('recebimentoId', '==', filtros.recebimentoId);
-        if (filtros.limite)        q = q.limit(filtros.limite);
+        if (filtros.limite) q = q.limit(filtros.limite);
         const snap = await q.get();
         const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         list.sort((a, b) => new Date(b.criadoEm || 0) - new Date(a.criadoEm || 0));
@@ -251,7 +251,7 @@ window.WmsStore = (function () {
     /** Adiciona uma nova tratativa ao array de tratativas da divergência. */
     async function adicionarTratativa(id, tratativa) {
         await _divCol(_tid()).doc(id).update({
-            tratativas:   firebase.firestore.FieldValue.arrayUnion({
+            tratativas: firebase.firestore.FieldValue.arrayUnion({
                 ...tratativa,
                 dataHora: new Date().toISOString()
             }),
@@ -281,7 +281,7 @@ window.WmsStore = (function () {
     async function salvarEnderecosBatch(addrs) {
         const tid = _tid();
         const col = _enderecosCol(tid);
-        const db  = _db();
+        const db = _db();
         const BATCH_SIZE = 400;
         let total = 0;
         for (let i = 0; i < addrs.length; i += BATCH_SIZE) {
@@ -304,7 +304,7 @@ window.WmsStore = (function () {
                 { ...update, atualizadoEm: TS() },
                 { merge: true }
             );
-        } catch(e) {
+        } catch (e) {
             console.warn('[WmsStore] atualizarEndereco falhou:', e);
         }
     }
@@ -313,7 +313,7 @@ window.WmsStore = (function () {
     async function excluirEndereco(id) {
         try {
             await _enderecosCol(_tid()).doc(String(id)).delete();
-        } catch(e) {
+        } catch (e) {
             console.warn('[WmsStore] excluirEndereco falhou:', e);
         }
     }
@@ -322,10 +322,10 @@ window.WmsStore = (function () {
     async function excluirTodosEnderecos() {
         const tid = _tid();
         const col = _enderecosCol(tid);
-        const db  = _db();
+        const db = _db();
         const snap = await col.get();
         if (snap.empty) return 0;
-        
+
         const docs = snap.docs;
         const BATCH_SIZE = 400;
         let total = 0;
@@ -354,11 +354,11 @@ window.WmsStore = (function () {
             const tid = _tid();
             return _enderecosCol(tid).onSnapshot(
                 snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
-                err  => console.warn('[WmsStore] ouvirEnderecos erro:', err)
+                err => console.warn('[WmsStore] ouvirEnderecos erro:', err)
             );
-        } catch(e) {
+        } catch (e) {
             console.warn('[WmsStore] ouvirEnderecos init falhou:', e);
-            return () => {};
+            return () => { };
         }
     }
 
@@ -382,11 +382,11 @@ window.WmsStore = (function () {
             try {
                 localStorage.setItem(key, JSON.stringify(addrs));
                 console.log('[WmsStore] ' + addrs.length + ' enderecos sincronizados para local/memoria.');
-            } catch(qe) {
+            } catch (qe) {
                 console.warn('[WmsStore] localStorage cheio, salvando apenas em memoria (' + addrs.length + ' end.)');
             }
             return addrs.length;
-        } catch(e) {
+        } catch (e) {
             console.warn('[WmsStore] sincronizarEnderecos falhou:', e);
             return -1;
         }
@@ -406,7 +406,7 @@ window.WmsStore = (function () {
             const count = await salvarEnderecosBatch(localAddrs);
             console.log(`🔼 [WmsStore] Migração: ${count} endereços enviados ao Firestore`);
             return { status: 'ok', count };
-        } catch(e) {
+        } catch (e) {
             console.warn('[WmsStore] migrarEnderecos falhou:', e);
             return { status: 'error', message: e.message };
         }
@@ -425,10 +425,10 @@ window.WmsStore = (function () {
     function fmtData(val) {
         const d = toDate(val);
         if (!d) return '—';
-        return d.toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' });
+        return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     }
 
-    
+
     // ═════════════════════════════════════════════════════════════════════════════
     // REGRAS DE ARMAZENAGEM & INVENTÁRIO
     // ═════════════════════════════════════════════════════════════════════════════
@@ -438,14 +438,14 @@ window.WmsStore = (function () {
             const raw = localStorage.getItem('wms_config' + (window.getTenantSuffix ? window.getTenantSuffix() : ''));
             const cfg = raw ? JSON.parse(raw) : {};
             return {
-                modo:                cfg.putaway?.modo || 'PICKING_PULMAO',
-                tipoEnderec:         cfg.putaway?.tipoEnderec || 'FLUTUANTE', // 'FLUTUANTE' (dinamico) ou 'FIXO'
+                modo: cfg.putaway?.modo || 'PICKING_PULMAO',
+                tipoEnderec: cfg.putaway?.tipoEnderec || 'FLUTUANTE', // 'FLUTUANTE' (dinamico) ou 'FIXO'
                 limitePickingPorSku: cfg.putaway?.limitePickingPorSku || 'UNICO', // 'UNICO' ou 'MULTIPLO'
-                acaoDivergencia:     cfg.putaway?.acaoDivergencia || 'ALERTAR', // 'ALERTAR', 'BLOQUEAR', 'ATUALIZAR'
-                permiteMisturaSku:   cfg.putaway?.permiteMisturaSku !== false,
-                enderecosFixos:      cfg.enderecoFixo || {}
+                acaoDivergencia: cfg.putaway?.acaoDivergencia || 'ALERTAR', // 'ALERTAR', 'BLOQUEAR', 'ATUALIZAR'
+                permiteMisturaSku: cfg.putaway?.permiteMisturaSku !== false,
+                enderecosFixos: cfg.enderecoFixo || {}
             };
-        } catch(e) {
+        } catch (e) {
             return {
                 modo: 'PICKING_PULMAO', tipoEnderec: 'FLUTUANTE', limitePickingPorSku: 'UNICO',
                 acaoDivergencia: 'ALERTAR', permiteMisturaSku: true, enderecosFixos: {}
@@ -507,34 +507,34 @@ window.WmsStore = (function () {
                     resultado.status = 'AVISO_PICKING_DUPLICADO';
                     resultado.mensagem = `Atenção: Este SKU já possui Picking ativo no endereço ${outros.join(', ')}. (Regra de Picking Único)`;
                 }
-            } catch(e) { console.warn('Erro ao validar outros pickings:', e); }
+            } catch (e) { console.warn('Erro ao validar outros pickings:', e); }
         }
 
         return resultado;
     }
 
-    /** Grava item inventariado no estoque de endereço (Local + Firestore) */
+    /** Grava item inventariado no estoque de endereço (Local + Firestore) e reconcilia SEM ENDEREÇO */
     async function salvarItemInventariado(endereco, produto, quantidade, operador = 'Operador') {
         const endNorm = (endereco || '').trim().toUpperCase();
         const qty = Number(quantidade) || 0;
-        const sku = (produto.referencia || produto.sku || produto.codigoFab || produto.codigoErp || '').trim();
+        const sku = String(produto.referencia || produto.sku || produto.codigoFab || produto.codigoErp || '').trim();
         const desc = produto.descricao || produto.desc || sku;
         const unit = produto.un || produto.unidade || 'UN';
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
 
-        // 1. Atualiza StockManager (Local) se disponível
-        if (window.StockManager) {
-            window.StockManager.add(sku, qty, endNorm, desc, unit, 'INVENTARIO-WMS');
-            window.StockManager.logTransaction('AJUSTE', sku, qty, 'INVENTARIO', `Inventário no endereço ${endNorm}`);
-        }
-
-        // 2. Atualiza wms_mock_data localmente para resposta imediata da UI
+        // 1. Atualiza wms_mock_data localmente com o valor exato inventariado no endereço (sem somar em duplicidade)
+        let prevQty = 0;
         try {
             const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
             const isArr = Array.isArray(rawMock);
             const addrs = isArr ? rawMock : (rawMock.addresses || []);
-            const addr = addrs.find(a => (a.id || a.address || '').trim().toUpperCase() === endNorm);
+            let addr = addrs.find(a => (a.id || a.address || a.codigo || '').trim().toUpperCase() === endNorm);
+            if (!addr && qty > 0) {
+                addr = { id: endNorm, address: endNorm, status: 'LIVRE' };
+                addrs.push(addr);
+            }
             if (addr) {
+                prevQty = (addr.status === 'OCUPADO' && String(addr.sku || '') === sku) ? Number(addr.qty || 0) : 0;
                 addr.status = qty > 0 ? 'OCUPADO' : 'LIVRE';
                 if (qty > 0) {
                     addr.sku = sku;
@@ -551,8 +551,17 @@ window.WmsStore = (function () {
                 }
                 localStorage.setItem('wms_mock_data' + suf, JSON.stringify(isArr ? addrs : { addresses: addrs }));
             }
-        } catch(errMock) {
+        } catch (errMock) {
             console.warn('[WmsStore] Erro ao atualizar cache wms_mock_data local:', errMock);
+        }
+
+        if (window.StockManager) {
+            window.StockManager.logTransaction('AJUSTE', sku, qty - prevQty, 'INVENTARIO', `Inventário no endereço ${endNorm} (${prevQty} → ${qty})`);
+        }
+
+        // Reconcilia SEM ENDEREÇO = Saldo ERP − Σ Endereçado deste SKU (suporta Picking + múltiplos Pulmões)
+        if (sku && window.WmsErpCatalog && typeof window.WmsErpCatalog.reconciliarSkuSemEndereco === 'function') {
+            window.WmsErpCatalog.reconciliarSkuSemEndereco(sku).catch(() => {});
         }
 
         // 3. Atualiza wms_estoque local
@@ -565,7 +574,7 @@ window.WmsStore = (function () {
                 estoque.push({ sku, desc, endereco: endNorm, qtd: qty, lote: produto.lote || '', status: 'NORMAL' });
             }
             localStorage.setItem('wms_estoque' + suf, JSON.stringify(estoque));
-        } catch(_) {}
+        } catch (_) { }
 
         // 4. Grava registro no histórico de inventário (localStorage)
         try {
@@ -581,7 +590,7 @@ window.WmsStore = (function () {
             });
             if (logs.length > 500) logs.pop();
             localStorage.setItem(histKey, JSON.stringify(logs));
-        } catch(_) {}
+        } catch (_) { }
 
         // 5. PERSISTÊNCIA FIRESTORE (Nuvem em Tempo Real)
         try {
@@ -624,7 +633,7 @@ window.WmsStore = (function () {
             }).catch(e => console.warn('[WmsStore] Falha ao gravar log no Firestore:', e.message));
 
             console.log(`☁️ [WmsStore] Inventário do vão ${endNorm} (${sku}: ${qty} un) sincronizado no Firestore!`);
-        } catch(fsErr) {
+        } catch (fsErr) {
             console.warn('[WmsStore] Não foi possível sincronizar inventário no Firestore agora (salvo localmente):', fsErr.message);
         }
 

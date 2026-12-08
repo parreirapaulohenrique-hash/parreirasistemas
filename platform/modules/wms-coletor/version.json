@@ -1,5 +1,5 @@
 {
-  "version": "3.23.6",
-  "build": 157,
-  "last_change": "2026-12-07: Isolamento por filial (getBranchSuffix) no Coletor + conferidorId automático vinculado ao usuário importado do MaxData"
+  "version": "3.23.7",
+  "build": 158,
+  "last_change": "2026-12-08: Leitura de códigos de barras de Caixa Master/Múltiplos no Inventário com fator automático, Putaway gravando saldo real + reconciliando SEM ENDEREÇO e Picking roteado por função operacional (Estoquista vs Empilhadeira)"
 }

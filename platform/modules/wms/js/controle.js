@@ -189,39 +189,84 @@ function renderInventarioCiclico(container) {
     `;
 }
 
-window.criarInventario = function () {
-    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
+window.criarInventario = async function () {
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
     const addresses = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
 
-    // Pick random 5 addresses or use defaults
-    const selected = addresses.length > 0
-        ? addresses.sort(() => Math.random() - 0.5).slice(0, 5)
-        : [
-            { id: '01-03-0101', status: 'OCUPADO' },
-            { id: '01-03-0102', status: 'OCUPADO' },
-            { id: '02-02-0101', status: 'OCUPADO' },
-        ];
+    const modo = (prompt(
+        'Escolha o tipo de Inventário:\n' +
+        '1 - Implantação: vincular SKU do ERP (SEM ENDEREÇO) a um endereço\n' +
+        '2 - Contagem por Rua (endereços ocupados da Rua)',
+        '1'
+    ) || '').trim();
+    if (!modo) return;
 
-    const products = ['Óleo WD-40 300ml', 'Fita Isolante 3M', 'Lixa d\'água 220', 'Disco de Corte 7"', 'Chave Allen 5mm'];
+    let itensInv = [];
+    let tipo = 'IMPLANTAÇÃO';
 
-    const inventarios = getInventariosMock();
-    const newInv = {
-        id: `INV-${String(inventarios.length + 1).padStart(3, '0')}`,
-        tipo: 'CÍCLICO',
-        data: new Date().toISOString().split('T')[0],
-        status: 'EM ANDAMENTO',
-        enderecos: selected.map((a, i) => ({
-            endereco: a.id || a.address || `0${i + 1}-01-0101`,
-            sku: `SKU-${String(i + 4).padStart(4, '0')}`,
-            desc: products[i % products.length],
-            saldoSistema: Math.floor(Math.random() * 200) + 20,
+    if (modo === '1') {
+        const codigo = (prompt('Informe o SKU, Ref. Fabricante ou EAN do produto:') || '').trim();
+        if (!codigo) return;
+        let prod = null;
+        if (window.WmsErpCatalog && typeof window.WmsErpCatalog.findByCode === 'function') {
+            prod = await window.WmsErpCatalog.findByCode(codigo).catch(() => null);
+        }
+        const sku = prod ? prod.sku : codigo;
+        const desc = prod ? prod.descricao : `SKU ${sku}`;
+        const enderecadoAtual = addresses.filter(a => a.status === 'OCUPADO' && String(a.sku || '') === sku)
+            .reduce((s, a) => s + Number(a.qty || 0), 0);
+        const saldoErp = prod ? Number(prod.saldoErp || 0) : 0;
+        const semEnd = Math.max(0, saldoErp - enderecadoAtual);
+
+        const endereco = (prompt(
+            `Produto: ${sku} — ${desc}\n` +
+            `Saldo ERP: ${saldoErp} | Já Endereçado (Picking + Pulmões): ${enderecadoAtual} | SEM ENDEREÇO: ${semEnd}\n\n` +
+            `Informe o Endereço físico onde este lote está (ex: 01-01-0101):`
+        ) || '').trim().toUpperCase();
+        if (!endereco) return;
+
+        const existingAddr = addresses.find(a => (a.id || a.address || a.codigo || '').toUpperCase() === endereco && String(a.sku || '') === sku);
+        const saldoAtualEnd = existingAddr ? Number(existingAddr.qty || 0) : 0;
+        itensInv.push({
+            endereco,
+            sku,
+            desc,
+            saldoSistema: saldoAtualEnd,
             contagem: null,
             status: 'PENDENTE'
-        }))
-    };
+        });
+    } else {
+        tipo = 'CÍCLICO';
+        const rua = (prompt('Informe a Rua para contagem (ou deixe em branco para os primeiros ocupados):') || '').trim().toUpperCase();
+        const candidatos = addresses.filter(a =>
+            a.status === 'OCUPADO' && a.sku &&
+            (!rua || String(a.rua || a.id || a.address || '').toUpperCase().startsWith(rua))
+        ).slice(0, 25);
+        if (!candidatos.length) {
+            alert('Nenhum endereço ocupado encontrado para os critérios informados.');
+            return;
+        }
+        itensInv = candidatos.map(a => ({
+            endereco: a.id || a.address || a.codigo,
+            sku: a.sku,
+            desc: a.product || a.descricao || a.sku,
+            saldoSistema: Number(a.qty || 0),
+            contagem: null,
+            status: 'PENDENTE'
+        }));
+    }
 
-    inventarios.push(newInv);
-    localStorage.setItem('wms_inventarios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(inventarios));
+    const inventarios = getInventariosMock();
+    inventarios.unshift({
+        id: `INV-${String(inventarios.length + 1).padStart(3, '0')}`,
+        tipo,
+        data: new Date().toISOString().split('T')[0],
+        status: 'EM ANDAMENTO',
+        enderecos: itensInv
+    });
+
+    localStorage.setItem('wms_inventarios' + suf, JSON.stringify(inventarios));
     renderInventarioCiclico(document.getElementById('view-dynamic'));
 };
 
@@ -235,7 +280,7 @@ window.salvarContagem = function (invId) {
         if (e.status === 'PENDENTE') {
             const input = document.getElementById(`inv-${invId}-${idx}`);
             if (input && input.value !== '') {
-                e.contagem = parseInt(input.value);
+                e.contagem = parseInt(input.value, 10);
                 e.status = e.contagem === e.saldoSistema ? 'OK' : 'DIVERGENTE';
                 updated = true;
             }
@@ -243,56 +288,66 @@ window.salvarContagem = function (invId) {
     });
 
     if (updated) {
-        localStorage.setItem('wms_inventarios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(inventarios));
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        localStorage.setItem('wms_inventarios' + suf, JSON.stringify(inventarios));
         renderInventarioCiclico(document.getElementById('view-dynamic'));
     }
 };
 
-window.finalizarInventario = function (invId) {
+window.finalizarInventario = async function (invId) {
     const inventarios = getInventariosMock();
     const inv = inventarios.find(i => i.id === invId);
-    if (inv) {
-        inv.status = 'FINALIZADO';
+    if (!inv) return;
+    inv.status = 'FINALIZADO';
 
-        // FASE 9: Aplicar o saldo no mock WMS
-        const rawStock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '[]');
-        const isArr = Array.isArray(rawStock);
-        const addrsList = isArr ? rawStock : (rawStock.addresses || []);
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const rawStock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
+    const isArr = Array.isArray(rawStock);
+    const addrsList = isArr ? rawStock : (rawStock.addresses || []);
+    const skusAfetados = new Set();
 
-        inv.enderecos.forEach(e => {
-            if (e.contagem !== null && e.contagem !== e.saldoSistema) {
-                let addr = addrsList.find(a => a.sku === e.sku && (a.address === e.endereco || a.id === e.endereco) && a.status === 'OCUPADO');
-                if (addr) {
-                    addr.qty = e.contagem;
-                    if (addr.qty <= 0) {
-                        addr.status = 'LIVRE';
-                        delete addr.sku;
-                        delete addr.product;
-                        delete addr.qty;
-                    }
-                } else if (e.contagem > 0) {
-                    addrsList.push({
-                        id: `INV-${Date.now()}-${Math.floor(Math.random() * 100)}`,
-                        address: e.endereco,
-                        status: 'OCUPADO',
-                        sku: e.sku,
-                        product: e.desc,
-                        qty: e.contagem,
-                        unit: 'UN'
-                    });
-                }
-            }
-        });
-        localStorage.setItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(isArr ? addrsList : { addresses: addrsList }));
-        window.dispatchEvent(new CustomEvent('wms-estoque-atualizado'));
-
-        localStorage.setItem('wms_inventarios' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(inventarios));
-        renderInventarioCiclico(document.getElementById('view-dynamic'));
-
-        // INTEGRAÇÃO FASE 9: Notificar ERP sobre inv. cíclico WMS
-        if (window.onWmsInventarioRealizado) {
-            window.onWmsInventarioRealizado(inv);
+    for (const e of inv.enderecos) {
+        if (e.contagem === null || e.contagem === undefined) continue;
+        let addr = addrsList.find(a => (a.address || a.id || a.codigo || '').toUpperCase() === String(e.endereco).toUpperCase());
+        if (!addr && e.contagem > 0) {
+            addr = { id: e.endereco, address: e.endereco, status: 'LIVRE' };
+            addrsList.push(addr);
         }
+        if (addr) {
+            if (e.contagem > 0) {
+                addr.status = 'OCUPADO';
+                addr.sku = e.sku;
+                addr.product = e.desc;
+                addr.descricao = e.desc;
+                addr.qty = Number(e.contagem);
+                addr.unit = addr.unit || 'UN';
+            } else {
+                addr.status = 'LIVRE';
+                delete addr.sku;
+                delete addr.product;
+                delete addr.descricao;
+                addr.qty = 0;
+            }
+            if (window.WmsStore && window.WmsStore.salvarEndereco) {
+                await window.WmsStore.salvarEndereco(addr).catch(() => {});
+            }
+            skusAfetados.add(e.sku);
+        }
+    }
+
+    localStorage.setItem('wms_mock_data' + suf, JSON.stringify(isArr ? addrsList : { addresses: addrsList }));
+    for (const sku of skusAfetados) {
+        if (window.WmsErpCatalog && typeof window.WmsErpCatalog.reconciliarSkuSemEndereco === 'function') {
+            await window.WmsErpCatalog.reconciliarSkuSemEndereco(sku).catch(() => {});
+        }
+    }
+
+    window.dispatchEvent(new CustomEvent('wms-estoque-atualizado'));
+    localStorage.setItem('wms_inventarios' + suf, JSON.stringify(inventarios));
+    renderInventarioCiclico(document.getElementById('view-dynamic'));
+
+    if (window.onWmsInventarioRealizado) {
+        window.onWmsInventarioRealizado(inv);
     }
 };
 

@@ -331,8 +331,43 @@ window.WmsFilial = (function () {
                 <div style="font-size:.8rem;color:var(--text-secondary);">
                     🔒 Apenas Supervisor ou Administrador pode alterar a filial ativa.
                 </div>`}`}
+                ${window.WmsMaxdataPoller && typeof window.WmsMaxdataPoller.getIntervals === 'function' ? (() => {
+                    const iv = window.WmsMaxdataPoller.getIntervals();
+                    return `
+                    <div style="margin-top:1.1rem;padding-top:1rem;border-top:1px solid var(--border-color);">
+                        <div style="font-size:.83rem;font-weight:700;margin-bottom:.6rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                            <span>⏱️ Sincronização Automática por Setor (MaxData)</span>
+                            <span style="font-size:.72rem;color:#10b981;">${window.WmsMaxdataPoller.isActive() ? '● Ativo' : '○ Pausado'}</span>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:.65rem;align-items:end;">
+                            <div>
+                                <label style="font-size:.72rem;color:var(--text-secondary);display:block;margin-bottom:3px;">Recebimento NF-e (min)</label>
+                                <input id="syncSetorEntMin" type="number" min="1" class="form-input" value="${Math.round(iv.entradaSeg / 60)}" ${ger ? '' : 'disabled'}>
+                            </div>
+                            <div>
+                                <label style="font-size:.72rem;color:var(--text-secondary);display:block;margin-bottom:3px;">Expedição / Pedidos (seg)</label>
+                                <input id="syncSetorSaiSeg" type="number" min="5" class="form-input" value="${iv.saidaSeg}" ${ger ? '' : 'disabled'}>
+                            </div>
+                            <div>
+                                <label style="font-size:.72rem;color:var(--text-secondary);display:block;margin-bottom:3px;">Caixa / Retorno NF-e (seg)</label>
+                                <input id="syncSetorFisSeg" type="number" min="5" class="form-input" value="${iv.fiscalSeg}" ${ger ? '' : 'disabled'}>
+                            </div>
+                            ${ger ? `<button class="btn btn-secondary" onclick="WmsFilial.uiSalvarSyncSetores()">💾 Salvar Frequências</button>` : ''}
+                        </div>
+                    </div>`;
+                })() : ''}
             </div>
         </div>`;
+    }
+
+    function uiSalvarSyncSetores() {
+        if (!isGerente() || !window.WmsMaxdataPoller) return;
+        const entradaSeg = Math.max(1, Number(document.getElementById('syncSetorEntMin')?.value || 5)) * 60;
+        const saidaSeg   = Math.max(5, Number(document.getElementById('syncSetorSaiSeg')?.value || 15));
+        const fiscalSeg  = Math.max(5, Number(document.getElementById('syncSetorFisSeg')?.value || 15));
+        window.WmsMaxdataPoller.setIntervals({ entradaSeg, saidaSeg, fiscalSeg });
+        alert(`✅ Frequências salvas!\n• Recebimento: ${Math.round(entradaSeg / 60)} min\n• Expedição/Pedidos: ${saidaSeg}s\n• Caixa/NF-e: ${fiscalSeg}s`);
+        renderPainel();
     }
 
     async function uiTestarTodas() {
@@ -403,6 +438,6 @@ window.WmsFilial = (function () {
     return {
         isGerente, getFiliais, getFiliaisErp, getAtiva, rotulo, getEmpId, getEmpSuffix,
         aplicar, testar, pushFiliais, hidratarFiliais, ouvir,
-        renderBadge, renderPainel, painelHtml, uiTestarTodas, uiAplicar, init
+        renderBadge, renderPainel, painelHtml, uiTestarTodas, uiAplicar, uiSalvarSyncSetores, init
     };
 })();

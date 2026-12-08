@@ -342,6 +342,112 @@ window.formarOnda = async function () {
     renderOndas(document.getElementById('view-dynamic'));
 };
 
+/**
+ * Quebra configurável de tarefas de separação entre Picking (Estoquista) e Pulmão (Empilhadeira):
+ * 1. Quebra por Caixa Master (se qtd >= caixaMaster e fila da empilhadeira < empilhadeiraMaxTarefas):
+ *    separa múltiplos fechados da Caixa Master no Pulmão (empilhadeira) + restante no Picking (estoquista),
+ *    mesmo que o Picking tenha saldo total.
+ * 2. Quebra por Saldo (se Picking não tem toda a qtd): coleta o máximo no Picking e completa nos Pulmões.
+ */
+async function _planejarQuebraPickingPulmao(sku, qtdPedida, pickingList) {
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const wmsCfg = JSON.parse(localStorage.getItem('wms_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}');
+    const sep = wmsCfg.separacao || {};
+
+    const quebrarSaldo   = sep.quebrarPorSaldo !== false;
+    const quebrarMaster  = sep.quebrarCaixaMaster !== false;
+    const rotearPerfil   = sep.rotearPorPerfil !== false;
+    const maxEmpTarefas  = Number(sep.empilhadeiraMaxTarefas ?? 5);
+
+    const raw = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
+    const addrs = Array.isArray(raw) ? raw : (raw.addresses || []);
+    const disp = (a) => Math.max(0, Number(a.qty || 0) - Number(a.reserved || 0));
+    const isPick = (a) => !!(a.tipo === 'Picking' || a.isPicking || String(a.tipoEndereco || '').toUpperCase() === 'PICKING');
+
+    const pool = addrs
+        .filter(a => String(a.sku || '') === String(sku) && a.status === 'OCUPADO' && disp(a) > 0)
+        .map(a => ({ code: a.codigo || a.endereco || a.id || 'A DEFINIR', pick: isPick(a), avail: disp(a) }));
+
+    const pickingAddrs = pool.filter(x => x.pick);
+    const pulmaoAddrs  = pool.filter(x => !x.pick);
+
+    let caixaMaster = 0;
+    if (quebrarMaster && window.WmsErpCatalog && typeof window.WmsErpCatalog.get === 'function') {
+        const prod = await window.WmsErpCatalog.get(sku).catch(() => null);
+        caixaMaster = Number(prod?.caixaMaster || 0);
+    }
+
+    const filaEmpilhadeira = (pickingList || []).filter(t => t.status === 'PENDENTE' && t.perfilAlvo === 'empilhadeira').length;
+    const empilhadeiraLivre = (maxEmpTarefas === 0) || (filaEmpilhadeira < maxEmpTarefas);
+
+    const tasksOut = [];
+    let restante = Number(qtdPedida || 0);
+
+    // 1. Quebra por Caixa Master (Pulmão fechado para empilhadeira, se ociosa/abaixo de X)
+    if (quebrarMaster && caixaMaster > 1 && restante >= caixaMaster && empilhadeiraLivre && pulmaoAddrs.length > 0) {
+        const qtdMasterAlvo = Math.floor(restante / caixaMaster) * caixaMaster;
+        let faltaMaster = qtdMasterAlvo;
+        for (const p of pulmaoAddrs) {
+            if (faltaMaster <= 0) break;
+            const take = Math.min(p.avail, faltaMaster);
+            if (take > 0) {
+                p.avail -= take;
+                faltaMaster -= take;
+                restante -= take;
+                tasksOut.push({
+                    endereco: p.code,
+                    qtd: take,
+                    tipoOrigem: 'PULMAO',
+                    motivoQuebra: `CAIXA_MASTER (${caixaMaster} un)`,
+                    perfilAlvo: rotearPerfil ? 'empilhadeira' : 'geral'
+                });
+            }
+        }
+    }
+
+    // 2. Coleta em Picking (Estoquista)
+    const fontesPicking = pickingAddrs.length > 0 ? pickingAddrs : pulmaoAddrs;
+    for (const p of fontesPicking) {
+        if (restante <= 0) break;
+        const take = quebrarSaldo ? Math.min(p.avail, restante) : Math.min(p.avail, restante);
+        if (take > 0) {
+            p.avail -= take;
+            restante -= take;
+            tasksOut.push({
+                endereco: p.code,
+                qtd: take,
+                tipoOrigem: p.pick ? 'PICKING' : 'PULMAO',
+                motivoQuebra: tasksOut.length > 0 ? 'SALDO_PICKING' : 'PADRAO',
+                perfilAlvo: rotearPerfil ? (p.pick ? 'estoquista' : 'empilhadeira') : 'geral'
+            });
+        }
+    }
+
+    // 3. Completa nos Pulmões caso o Picking não tenha tido saldo suficiente
+    if (restante > 0 && quebrarSaldo) {
+        for (const p of pulmaoAddrs) {
+            if (restante <= 0) break;
+            const take = Math.min(p.avail, restante);
+            if (take > 0) {
+                p.avail -= take;
+                restante -= take;
+                tasksOut.push({
+                    endereco: p.code,
+                    qtd: take,
+                    tipoOrigem: 'PULMAO',
+                    motivoQuebra: 'QUEBRA_SALDO_PICKING',
+                    perfilAlvo: rotearPerfil ? 'empilhadeira' : 'geral'
+                });
+            }
+        }
+    }
+
+    if (tasksOut.length === 0) {
+        tasksOut.push({ endereco: _resolverEnderecoPicking(sku, qtdPedida), qtd: qtdPedida, tipoOrigem: 'PICKING', perfilAlvo: 'geral' });
+    }
+    return tasksOut;
+}
+
 window.liberarOnda = async function (ondaId) {
     const ondas = getOndasMock();
     const onda = ondas.find(o => o.id === ondaId);
@@ -369,36 +475,39 @@ window.liberarOnda = async function (ondaId) {
 
     onda.status = 'SEPARANDO';
 
-    onda.pedidos.forEach(pid => {
+    for (const pid of onda.pedidos) {
         const ped = pedidos.find(p => p.id === pid);
-        if (ped) {
-            ped.status = 'SEPARANDO';
-            ped.itens.forEach(item => {
-                // Resolve endereço dinamicamente se veio do ERP sem endereço definido
-                if (!item.endereco || item.endereco === 'A DEFINIR') {
-                    item.endereco = _resolverEnderecoPicking(item.sku, item.qtd);
-                }
+        if (!ped) continue;
+        ped.status = 'SEPARANDO';
+        for (const item of ped.itens) {
+            const partes = await _planejarQuebraPickingPulmao(item.sku, item.qtd, picking);
+            if (!item.endereco || item.endereco === 'A DEFINIR') {
+                item.endereco = partes[0]?.endereco || _resolverEnderecoPicking(item.sku, item.qtd);
+            }
 
-                // Reserve Stock
-                if (window.StockManager) {
-                    window.StockManager.reserve(item.sku, item.qtd);
-                }
+            if (window.StockManager) {
+                window.StockManager.reserve(item.sku, item.qtd);
+            }
 
+            partes.forEach(parte => {
                 const task = {
                     id: `PICK-${String(seq++).padStart(4, '0')}`,
                     onda: ondaId,
                     pedido: pid,
                     sku: item.sku,
                     desc: item.desc,
-                    qtd: item.qtd,
-                    endereco: item.endereco,
+                    qtd: parte.qtd,
+                    endereco: parte.endereco,
+                    tipoOrigem: parte.tipoOrigem || 'PICKING',
+                    perfilAlvo: parte.perfilAlvo || 'geral',
+                    motivoQuebra: parte.motivoQuebra || 'PADRAO',
                     status: 'PENDENTE'
                 };
                 picking.push(task);
                 novasTarefas.push(task);
             });
         }
-    });
+    }
 
     localStorage.setItem('wms_ondas' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(ondas));
     localStorage.setItem('wms_pedidos' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : ''))), JSON.stringify(pedidos));
