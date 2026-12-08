@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.22';
+const COLETOR_VERSION = '3.23.23';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -978,16 +978,23 @@ async function _initCameraInstance(preferredDeviceId) {
             if (readerEl) readerEl.appendChild(videoElem);
             await videoElem.play().catch(() => { });
 
-            // Atualiza lista de câmeras disponíveis para o botão Trocar Lente
+            // Atualiza lista de câmeras disponíveis para o botão Trocar Lente (prioriza câmeras traseiras)
             navigator.mediaDevices.enumerateDevices().then(all => {
                 const vids = all.filter(d => d.kind === 'videoinput').map(d => ({ id: d.deviceId, label: d.label }));
-                if (vids.length) window._cameraDevicesList = vids;
+                const rear = vids.filter(d => !/front|frontal|user|selfie/i.test(d.label || ''));
+                const ordered = rear.length ? rear : vids;
+                if (ordered.length) window._cameraDevicesList = ordered;
             }).catch(() => { });
 
             _onCameraStartedSuccess();
             return;
         } catch (nativeErr) {
-            console.warn('[Camera] Modo HD direto falhou, usando Html5Qrcode fallback:', nativeErr);
+            console.warn('[Camera] Modo HD direto falhou:', nativeErr);
+            if (preferredDeviceId && nativeErr?.name !== 'NotAllowedError' && nativeErr?.name !== 'PermissionDeniedError') {
+                showToast('Lente indisponível, voltando para câmera padrão...', 'warning');
+                _initCameraInstance();
+                return;
+            }
             if (nativeErr?.name === 'NotAllowedError' || nativeErr?.name === 'PermissionDeniedError') {
                 _exibirErroPermissao(nativeErr);
                 return;
@@ -1194,47 +1201,81 @@ function _startNativeBarcodeLoop(videoElem, isEndereco) {
                 }
             }
 
-            // 2. Fallback especialista 1D (Quagga2) em resolução total (halfSample: false)
-            if (hasQuaggaNow && offCtx) {
+            // 2. Faixa central justa ao redor da linha vermelha (preserva 1080p sem ruído da prateleira)
+            if (offCtx && (hasQuaggaNow || typeof Html5Qrcode !== 'undefined')) {
                 const vw = videoElem.videoWidth;
                 const vh = videoElem.videoHeight;
-                const cropY = isEndereco ? Math.floor(vh * 0.22) : Math.floor(vh * 0.15);
-                const cropH = isEndereco ? Math.floor(vh * 0.56) : Math.floor(vh * 0.70);
+                const cropY = isEndereco ? Math.floor(vh * 0.34) : Math.floor(vh * 0.15);
+                const cropH = isEndereco ? Math.floor(vh * 0.32) : Math.floor(vh * 0.70);
                 offCanvas.width = vw;
                 offCanvas.height = cropH;
                 offCtx.drawImage(videoElem, 0, cropY, vw, cropH, 0, 0, vw, cropH);
-                const dataUrl = offCanvas.toDataURL('image/jpeg', 0.94);
 
-                await new Promise(resolve => {
-                    window.Quagga.decodeSingle({
-                        src: dataUrl,
-                        numOfWorkers: 0,
-                        locate: true,
-                        locator: { patchSize: 'large', halfSample: false },
-                        inputStream: { size: vw },
-                        decoder: {
-                            readers: isEndereco
-                                ? ['code_128_reader', 'code_39_reader', 'code_93_reader', 'codabar_reader', 'i2of5_reader']
-                                : ['ean_reader', 'ean_8_reader', 'code_128_reader', 'code_39_reader', 'i2of5_reader']
+                // 2a. ZXing TRY_HARDER via Html5Qrcode.scanFile na faixa 1080p recortada
+                if (typeof Html5Qrcode !== 'undefined' && offCanvas.toBlob) {
+                    try {
+                        if (!window._zxingFileScanner) {
+                            let tmpDiv = document.getElementById('zxing-tmp-hidden');
+                            if (!tmpDiv) {
+                                tmpDiv = document.createElement('div');
+                                tmpDiv.id = 'zxing-tmp-hidden';
+                                tmpDiv.style.display = 'none';
+                                document.body.appendChild(tmpDiv);
+                            }
+                            window._zxingFileScanner = new Html5Qrcode('zxing-tmp-hidden', {
+                                experimentalFeatures: { useBarCodeDetectorIfSupported: false },
+                                verbose: false
+                            });
                         }
-                    }, function (res) {
-                        const code = (res && res.codeResult && res.codeResult.code) ? res.codeResult.code.trim() : '';
-                        if (code && code.length >= 3 && (!isEndereco || !/^\d{8,14}$/.test(code))) {
-                            const now = Date.now();
-                            const errs = (res.codeResult.decodedCodes || []).filter(d => typeof d.error === 'number').map(d => d.error);
-                            const avgErr = errs.length ? errs.reduce((s, e) => s + e, 0) / errs.length : 1;
-                            if (avgErr < 0.22 || (code === lastQuaggaCode && (now - lastQuaggaAt) < 1500)) {
+                        const blob = await new Promise(r => offCanvas.toBlob(r, 'image/jpeg', 0.95));
+                        if (blob) {
+                            const file = new File([blob], 'frame.jpg', { type: 'image/jpeg' });
+                            const zCode = await window._zxingFileScanner.scanFile(file, false).catch(() => '');
+                            const cleanZ = (zCode || '').trim();
+                            if (cleanZ && (!isEndereco || !/^\d{8,14}$/.test(cleanZ))) {
                                 clearInterval(window._nativeBarcodeTimer);
                                 window._nativeBarcodeTimer = null;
-                                onCameraCodeDetected(code);
-                            } else {
-                                lastQuaggaCode = code;
-                                lastQuaggaAt = now;
+                                onCameraCodeDetected(cleanZ);
+                                return;
                             }
                         }
-                        resolve();
+                    } catch (_) { }
+                }
+
+                // 2b. Quagga2 especialista 1D (Code 128 / Code 39) em resolução total (halfSample: false)
+                if (hasQuaggaNow) {
+                    const dataUrl = offCanvas.toDataURL('image/jpeg', 0.94);
+                    await new Promise(resolve => {
+                        window.Quagga.decodeSingle({
+                            src: dataUrl,
+                            numOfWorkers: 0,
+                            locate: true,
+                            locator: { patchSize: 'medium', halfSample: false },
+                            inputStream: { size: vw },
+                            decoder: {
+                                readers: isEndereco
+                                    ? ['code_128_reader', 'code_39_reader', 'code_93_reader', 'codabar_reader', 'i2of5_reader']
+                                    : ['ean_reader', 'ean_8_reader', 'code_128_reader', 'code_39_reader', 'i2of5_reader']
+                            }
+                        }, function (res) {
+                            const code = (res && res.codeResult && res.codeResult.code) ? res.codeResult.code.trim() : '';
+                            if (code && code.length >= 3 && (!isEndereco || !/^\d{8,14}$/.test(code))) {
+                                const now = Date.now();
+                                const errs = (res.codeResult.decodedCodes || []).filter(d => typeof d.error === 'number').map(d => d.error);
+                                const avgErr = errs.length ? errs.reduce((s, e) => s + e, 0) / errs.length : 1;
+                                if (avgErr < 0.25 || (code === lastQuaggaCode && (now - lastQuaggaAt) < 1800)) {
+                                    clearInterval(window._nativeBarcodeTimer);
+                                    window._nativeBarcodeTimer = null;
+                                    onCameraCodeDetected(code);
+                                } else {
+                                    lastQuaggaCode = code;
+                                    lastQuaggaAt = now;
+                                }
+                            }
+                            resolve();
+                        });
                     });
-                });
+                }
             }
         } catch (_) { }
         finally { busy = false; }
