@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.14';
+const COLETOR_VERSION = '3.23.15';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -883,6 +883,17 @@ async function _initCameraInstance() {
         window._cameraInitTimeout = null;
     }
 
+    // Aguarda eventual encerramento assíncrono anterior (máx 1.5s) para liberar a câmera no Android
+    if (window._cameraStoppingPromise) {
+        try {
+            await Promise.race([
+                window._cameraStoppingPromise,
+                new Promise(r => setTimeout(r, 1500))
+            ]);
+        } catch (_) { }
+        window._cameraStoppingPromise = null;
+    }
+
     // Aguarda encerramento de instância anterior antes de abrir novo stream no Android
     if (window._cameraScannerInstance) {
         try {
@@ -895,15 +906,26 @@ async function _initCameraInstance() {
     }
 
     const readerEl = document.getElementById('cameraScannerReader');
-    if (readerEl) readerEl.innerHTML = '';
+    if (readerEl) {
+        readerEl.querySelectorAll('video').forEach(v => {
+            try {
+                if (v.srcObject && v.srcObject.getTracks) {
+                    v.srcObject.getTracks().forEach(t => t.stop());
+                }
+                v.srcObject = null;
+            } catch (_) { }
+        });
+        readerEl.innerHTML = '';
+    }
 
-    // Ativa BarcodeDetector acelerado por hardware no Android (Chrome 84+)
-    const html5QrCode = new Html5Qrcode("cameraScannerReader", {
+    const createScanner = () => new Html5Qrcode("cameraScannerReader", {
         experimentalFeatures: {
             useBarCodeDetectorIfSupported: true
         },
         verbose: false
     });
+
+    const html5QrCode = createScanner();
     window._cameraScannerInstance = html5QrCode;
 
     const config = {
@@ -922,17 +944,25 @@ async function _initCameraInstance() {
         if (started) return;
         _updateCameraStatus('Câmera demorando, tentando dispositivo direto...');
         try {
-            const devs = await Html5Qrcode.getCameras();
+            const devs = await Promise.race([
+                Html5Qrcode.getCameras(),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('Timeout getCameras')), 3500))
+            ]);
             if (!started && devs && devs.length) {
+                try { if (html5QrCode.isScanning) await html5QrCode.stop(); } catch (_) { }
+                try { html5QrCode.clear(); } catch (_) { }
+                if (readerEl) readerEl.innerHTML = '';
+                const fallbackQr = createScanner();
+                window._cameraScannerInstance = fallbackQr;
                 const back = devs.find(d => /back|rear|traseira|environment/i.test(d.label)) || devs[devs.length - 1];
-                await html5QrCode.start(back.id, config, (txt) => onCameraCodeDetected(txt), () => { });
+                await fallbackQr.start(back.id, config, (txt) => onCameraCodeDetected(txt), () => { });
                 started = true;
                 _onCameraStartedSuccess();
             }
         } catch (te) {
             if (!started) _exibirErroPermissao(te);
         }
-    }, 8000);
+    }, 5500);
 
     try {
         // 1º argumento do Html5Qrcode.start aceita apenas facingMode ou deviceId (sem width/height)
@@ -1053,27 +1083,41 @@ window.promptManualChaveInput = function () {
 window.stopCameraScanner = function () {
     if (window._cameraInitTimeout) clearTimeout(window._cameraInitTimeout);
 
-    // 1. Fecha o modal IMEDIATAMENTE (sincrono) -- independente do estado do scanner
+    // 1. Libera tracks de vídeo imediatamente e fecha o modal (síncrono)
     const modal = document.getElementById('cameraScannerModal');
     if (modal) {
+        modal.querySelectorAll('video').forEach(v => {
+            try {
+                if (v.srcObject && v.srcObject.getTracks) {
+                    v.srcObject.getTracks().forEach(t => t.stop());
+                }
+                v.srcObject = null;
+            } catch (_) { }
+        });
         modal.classList.add('hidden');
         modal.style.cssText += ';display:none!important;pointer-events:none!important;';
         try { modal.remove(); } catch (_) { }
     }
 
-    // 2. Para o scanner em background (assincrono -- nao bloqueia o fechamento)
+    // 2. Para o scanner em background e registra promise para próxima abertura aguardar se necessário
     const inst = window._cameraScannerInstance;
     window._cameraScannerInstance = null;
     if (inst) {
-        setTimeout(() => {
-            try {
-                if (inst.isScanning) {
-                    inst.stop().catch(() => { }).finally(() => { try { inst.clear(); } catch (_) { } });
-                } else {
-                    try { inst.clear(); } catch (_) { }
-                }
-            } catch (_) { }
-        }, 0);
+        window._cameraStoppingPromise = new Promise(resolve => {
+            setTimeout(() => {
+                try {
+                    if (inst.isScanning) {
+                        inst.stop().catch(() => { }).finally(() => {
+                            try { inst.clear(); } catch (_) { }
+                            resolve();
+                        });
+                    } else {
+                        try { inst.clear(); } catch (_) { }
+                        resolve();
+                    }
+                } catch (_) { resolve(); }
+            }, 0);
+        });
     }
 };
 
