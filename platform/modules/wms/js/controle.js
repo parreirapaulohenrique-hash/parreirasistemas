@@ -66,6 +66,22 @@ function renderInventarioCiclico(container) {
             </div>
         </div>
 
+        <!-- Tarefas de Inventário (Coletor / Balanço Geral) -->
+        <div class="card" style="margin-bottom:1.5rem; border:1px solid rgba(14,165,233,0.28);">
+            <div class="card-header">
+                <h3 style="font-size:0.95rem; font-weight:600;">
+                    <span class="material-icons-round" style="font-size:1.1rem; vertical-align:middle; color:#38bdf8;">assignment</span>
+                    Tarefas de Inventário / Balanço Geral (WMS ➔ Coletor)
+                </h3>
+                <button onclick="abrirModalNovaTarefaInv()" class="btn btn-primary" style="padding:0.4rem 1rem; font-size:0.8rem;">
+                    <span class="material-icons-round" style="font-size:1rem;">add_task</span> Nova Tarefa / Balanço
+                </button>
+            </div>
+            <div id="wms-tarefas-inv-body" style="padding:1rem 1.5rem; font-size:0.82rem; color:var(--text-secondary);">
+                Carregando tarefas na nuvem...
+            </div>
+        </div>
+
         <!-- Active inventories -->
         <div class="card" style="margin-bottom:1.5rem;">
             <div class="card-header">
@@ -187,6 +203,7 @@ function renderInventarioCiclico(container) {
             </div>
         </div>` : ''}
     `;
+    setTimeout(() => { if (typeof window._carregarTarefasInventarioWms === 'function') window._carregarTarefasInventarioWms(); }, 60);
 }
 
 window.criarInventario = async function () {
@@ -270,6 +287,187 @@ window.criarInventario = async function () {
     renderInventarioCiclico(document.getElementById('view-dynamic'));
 };
 
+// ========================
+// TAREFAS DE INVENTÁRIO / BALANÇO GERAL (WMS -> COLETOR)
+// ========================
+window._carregarTarefasInventarioWms = async function () {
+    const el = document.getElementById('wms-tarefas-inv-body');
+    if (!el) return;
+    const tarefas = (window.WmsStore && window.WmsStore.listarTarefasInventario)
+        ? await window.WmsStore.listarTarefasInventario()
+        : [];
+    if (!tarefas.length) {
+        el.innerHTML = 'Nenhuma tarefa de inventário criada ainda. Clique em <strong>Nova Tarefa / Balanço</strong> para gerar por grupo de endereços, rua, prédio, tipo ou balanço geral.';
+        return;
+    }
+    el.innerHTML = `
+        <div style="overflow-x:auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Título</th>
+                        <th>Escopo / Parâmetros</th>
+                        <th>Operador</th>
+                        <th style="text-align:center;">Progresso</th>
+                        <th>Cega</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${tarefas.map(t => {
+                        const tot = (t.enderecos || []).length;
+                        const cnt = Number(t.contados || 0);
+                        const stColor = t.status === 'FINALIZADA' ? '#10b981' : t.status === 'EM_ANDAMENTO' ? '#f59e0b' : '#38bdf8';
+                        return `
+                            <tr>
+                                <td style="font-family:monospace;font-weight:700;">${t.id}</td>
+                                <td><strong>${t.titulo || '-'}</strong></td>
+                                <td style="font-size:0.78rem;color:var(--text-secondary);">${t.escopoLabel || t.tipo || '-'}</td>
+                                <td>${t.operador || 'Todos'}</td>
+                                <td style="text-align:center;font-weight:700;">${cnt} / ${tot}</td>
+                                <td>${t.contagemCega ? 'Sim' : 'Não'}</td>
+                                <td><span style="padding:2px 8px;border-radius:10px;font-size:0.7rem;font-weight:700;background:${stColor}22;color:${stColor};">${t.status}</span></td>
+                            </tr>
+                        `;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>
+    `;
+};
+
+window.abrirModalNovaTarefaInv = function () {
+    const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
+    const addresses = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
+    if (!addresses.length) {
+        alert('Cadastre os endereços no sistema (Cadastros → Endereçamento) antes de criar uma tarefa de inventário.');
+        return;
+    }
+
+    const old = document.getElementById('modal-nova-tarefa-inv');
+    if (old) old.remove();
+
+    const ruas = [...new Set(addresses.map(a => String(a.rua || a.street || (a.id || '').split(/[-.]+/)[0] || '').trim()).filter(Boolean))].sort();
+    const modal = document.createElement('div');
+    modal.id = 'modal-nova-tarefa-inv';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:2000;display:flex;align-items:center;justify-content:center;padding:1rem;';
+    modal.innerHTML = `
+        <div class="card" style="width:100%;max-width:540px;margin:0;">
+            <div class="card-header">
+                <h3 style="margin:0;font-size:1rem;">Nova Tarefa de Inventário / Balanço</h3>
+                <button onclick="document.getElementById('modal-nova-tarefa-inv').remove()" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:1.2rem;">✕</button>
+            </div>
+            <div class="card-body" style="display:flex;flex-direction:column;gap:0.85rem;">
+                <div>
+                    <label class="form-label">Título da Tarefa *</label>
+                    <input id="tinv-titulo" class="form-input" placeholder="Ex: Balanço Geral Dezembro / Rua 2" value="Balanço Geral">
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+                    <div>
+                        <label class="form-label">Escopo / Agrupamento</label>
+                        <select id="tinv-escopo" class="form-input" onchange="window._atualizarPreviewTarefaInv()">
+                            <option value="GERAL">Balanço Geral (Todos os Endereços)</option>
+                            <option value="POR_RUA">Por Rua</option>
+                            <option value="POR_TIPO">Por Tipo (Picking / Pulmão)</option>
+                            <option value="POR_STATUS">Por Status (Ocupados / Livres)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Filtro do Escopo</label>
+                        <select id="tinv-valor" class="form-input" onchange="window._atualizarPreviewTarefaInv()">
+                            <option value="">Todos</option>
+                            ${ruas.map(r => `<option value="${r}">Rua ${r}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;align-items:center;">
+                    <div>
+                        <label class="form-label">Operador (opcional)</label>
+                        <input id="tinv-operador" class="form-input" placeholder="Todos os operadores">
+                    </div>
+                    <label style="display:flex;align-items:center;gap:0.5rem;margin-top:1.2rem;cursor:pointer;font-size:0.85rem;">
+                        <input id="tinv-cega" type="checkbox" checked> Contagem Cega (oculta saldo esperado)
+                    </label>
+                </div>
+                <div id="tinv-preview" style="padding:0.65rem 0.9rem;border-radius:8px;background:rgba(14,165,233,0.1);border:1px solid rgba(14,165,233,0.3);font-size:0.82rem;color:#38bdf8;"></div>
+                <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:0.4rem;">
+                    <button class="btn btn-secondary" onclick="document.getElementById('modal-nova-tarefa-inv').remove()">Cancelar</button>
+                    <button class="btn btn-primary" onclick="window._salvarNovaTarefaInv()">Criar e Enviar p/ Coletor</button>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    window._filtrarEnderecosTarefa = () => {
+        const escopo = document.getElementById('tinv-escopo').value;
+        const val = document.getElementById('tinv-valor').value;
+        return addresses.filter(a => {
+            const id = String(a.id || a.address || a.codigo || '');
+            const rua = String(a.rua || a.street || id.split(/[-.]+/)[0] || '').trim();
+            if (escopo === 'POR_RUA' && val) return rua === val;
+            if (escopo === 'POR_TIPO' && val) return String(a.tipo || '').toUpperCase() === val.toUpperCase();
+            if (escopo === 'POR_STATUS' && val) return String(a.status || 'LIVRE').toUpperCase() === val.toUpperCase();
+            return true;
+        });
+    };
+
+    window._atualizarPreviewTarefaInv = () => {
+        const escSel = document.getElementById('tinv-escopo');
+        const valSel = document.getElementById('tinv-valor');
+        if (escSel && valSel && document.activeElement === escSel) {
+            if (escSel.value === 'POR_RUA') {
+                valSel.innerHTML = `<option value="">Todas</option>` + ruas.map(r => `<option value="${r}">Rua ${r}</option>`).join('');
+            } else if (escSel.value === 'POR_TIPO') {
+                valSel.innerHTML = `<option value="Picking">Picking</option><option value="Pulmão">Pulmão</option>`;
+            } else if (escSel.value === 'POR_STATUS') {
+                valSel.innerHTML = `<option value="OCUPADO">Ocupados</option><option value="LIVRE">Livres</option>`;
+            } else {
+                valSel.innerHTML = `<option value="">Todos os endereços</option>`;
+            }
+        }
+        const matched = window._filtrarEnderecosTarefa();
+        const pv = document.getElementById('tinv-preview');
+        if (pv) pv.innerHTML = `<strong>${matched.length}</strong> endereço(s) selecionado(s) para esta tarefa.`;
+    };
+
+    window._salvarNovaTarefaInv = async () => {
+        const titulo = (document.getElementById('tinv-titulo')?.value || '').trim();
+        if (!titulo) return alert('Informe um título para a tarefa.');
+        const matched = window._filtrarEnderecosTarefa();
+        if (!matched.length) return alert('Nenhum endereço encontrado com esses filtros.');
+        const escopo = document.getElementById('tinv-escopo').value;
+        const val = document.getElementById('tinv-valor').value;
+        const escopoLabel = escopo === 'GERAL' ? 'Balanço Geral' : `${escopo.replace('POR_', '')}: ${val || 'Todos'}`;
+        const tarefa = {
+            titulo,
+            tipo: escopo,
+            escopoLabel,
+            operador: (document.getElementById('tinv-operador')?.value || '').trim(),
+            contagemCega: !!document.getElementById('tinv-cega')?.checked,
+            enderecos: matched.map(a => ({
+                endereco: a.id || a.address || a.codigo,
+                skuAtual: a.sku || '',
+                qtdSistema: Number(a.qty || 0),
+                status: 'PENDENTE'
+            })),
+            contados: 0,
+            status: 'ABERTA'
+        };
+        if (window.WmsStore && window.WmsStore.criarTarefaInventario) {
+            await window.WmsStore.criarTarefaInventario(tarefa);
+        }
+        document.getElementById('modal-nova-tarefa-inv')?.remove();
+        window._carregarTarefasInventarioWms();
+    };
+
+    window._atualizarPreviewTarefaInv();
+};
+
+setTimeout(() => { if (document.getElementById('wms-tarefas-inv-body')) window._carregarTarefasInventarioWms(); }, 120);
+
 window.salvarContagem = function (invId) {
     const inventarios = getInventariosMock();
     const inv = inventarios.find(i => i.id === invId);
@@ -329,7 +527,7 @@ window.finalizarInventario = async function (invId) {
                 addr.qty = 0;
             }
             if (window.WmsStore && window.WmsStore.salvarEndereco) {
-                await window.WmsStore.salvarEndereco(addr).catch(() => {});
+                await window.WmsStore.salvarEndereco(addr).catch(() => { });
             }
             skusAfetados.add(e.sku);
         }
@@ -338,7 +536,7 @@ window.finalizarInventario = async function (invId) {
     localStorage.setItem('wms_mock_data' + suf, JSON.stringify(isArr ? addrsList : { addresses: addrsList }));
     for (const sku of skusAfetados) {
         if (window.WmsErpCatalog && typeof window.WmsErpCatalog.reconciliarSkuSemEndereco === 'function') {
-            await window.WmsErpCatalog.reconciliarSkuSemEndereco(sku).catch(() => {});
+            await window.WmsErpCatalog.reconciliarSkuSemEndereco(sku).catch(() => { });
         }
     }
 
@@ -675,6 +873,7 @@ function renderBloqueio(container) {
             </div>
         </div>` : ''}
     `;
+    setTimeout(() => { if (typeof window._carregarTarefasInventarioWms === 'function') window._carregarTarefasInventarioWms(); }, 60);
 }
 
 window.salvarBloqueio = function () {
@@ -717,6 +916,10 @@ function renderAjusteEstoque(container) {
             <div class="card-header">
                 <h3 style="font-size:0.95rem; font-weight:600;"><span class="material-icons-round" style="font-size:1.1rem; vertical-align:middle;">tune</span> Ajuste de Estoque</h3>
                 <button class="btn btn-primary" onclick="novoAjuste()"><span class="material-icons-round" style="font-size:1rem;">add</span> Novo Ajuste</button>
+            </div>
+            <div style="padding:0.75rem 1.5rem; background:rgba(14,165,233,0.08); border-bottom:1px solid rgba(14,165,233,0.2); font-size:0.8rem; color:#bae6fd; display:flex; align-items:center; gap:0.5rem;">
+                <span class="material-icons-round" style="font-size:1.1rem; color:#38bdf8;">verified_user</span>
+                <span><strong>Origem Única de Ajustes (WMS ➔ ERP):</strong> Todos os ajustes positivos ou negativos devem ser lançados aqui informando o endereço físico exato. Ajustes diretos no ERP não alteram endereços físicos e aparecem como divergência na Consulta de Estoque.</span>
             </div>
             ${historico.length === 0 ? `
             <div style="padding:3rem; text-align:center; color:var(--text-secondary);">
@@ -762,9 +965,12 @@ window.novoAjuste = async function () {
     const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')))) || '{}');
     const addrs = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
     const addrObj = addrs.find(a =>
-        (String(a.id || '').toUpperCase() === endereco || String(a.codigo || '').toUpperCase() === endereco) &&
-        (!a.sku || String(a.sku) === sku)
+        String(a.id || a.address || '').toUpperCase() === endereco || String(a.codigo || '').toUpperCase() === endereco
     );
+    if (!addrObj) {
+        alert(`⛔ Endereço "${endereco}" não cadastrado no WMS!\nCadastre o endereço (Rua - Prédio - Apartamento) antes de lançar ajustes.`);
+        return;
+    }
     const qtdAnterior = addrObj && addrObj.status === 'OCUPADO' && String(addrObj.sku) === sku ? Number(addrObj.qty || 0) : 0;
 
     let descricao = addrObj?.product || '';

@@ -14,6 +14,28 @@ window.ColetorInventario = (function () {
     let _tipoEndereco = 'PICKING';
     let _itensNoVao = [];
     let _ultimoProdutoIdentificado = null;
+    let _tarefasCache = null;
+    let _tarefaAtiva = null;
+
+    function _loteKey() {
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        return 'wms_inv_lote' + suf;
+    }
+    function _getLote() {
+        try { return JSON.parse(localStorage.getItem(_loteKey()) || '[]'); } catch (_) { return []; }
+    }
+    function _saveLote(arr) {
+        try { localStorage.setItem(_loteKey(), JSON.stringify(arr || [])); } catch (_) { }
+    }
+
+    async function _carregarTarefas() {
+        if (window.WmsStore && typeof window.WmsStore.listarTarefasInventario === 'function') {
+            _tarefasCache = await window.WmsStore.listarTarefasInventario().catch(() => []);
+        } else {
+            _tarefasCache = [];
+        }
+        render();
+    }
 
     function _getRegras() {
         if (window.WmsStore && window.WmsStore.getRegrasArmazenagem) {
@@ -72,6 +94,9 @@ window.ColetorInventario = (function () {
                     </div>
                 </div>
             </div>
+
+            ${!_currentEndereco ? _renderTarefasWms() : ''}
+            ${!_currentEndereco ? _renderLotePendente() : ''}
 
             <!-- Card 1: Endereço do Vão -->
             <div class="m-card" style="margin-bottom:.75rem;">
@@ -239,27 +264,35 @@ window.ColetorInventario = (function () {
             return;
         }
 
-        // Impede que código de barras de produto (ex: EAN-13) seja aceito por engano como Endereço
-        const ehCadastrado = _isEnderecoCadastrado(end);
+        // Obriga que o endereço esteja previamente cadastrado no sistema (Rua - Prédio - Apartamento)
+        let ehCadastrado = _isEnderecoCadastrado(end);
+        if (!ehCadastrado && window.WmsStore && typeof window.WmsStore.sincronizarEnderecos === 'function') {
+            try {
+                await window.WmsStore.sincronizarEnderecos();
+                ehCadastrado = _isEnderecoCadastrado(end);
+            } catch (_) { }
+        }
         if (!ehCadastrado) {
             const pareceEan = /^\d{8,}$/.test(end);
             const prodLocal = _localizarProduto(end);
-            let ehProduto = pareceEan || (prodLocal && prodLocal.fabricante !== 'N/I');
+            let ehProduto = pareceEan || !!prodLocal;
             if (!ehProduto && window.WmsErpCatalog && typeof window.WmsErpCatalog.findByCode === 'function') {
                 try {
                     const erp = await window.WmsErpCatalog.findByCode(end);
                     if (erp) ehProduto = true;
                 } catch (_) { }
             }
-            if (ehProduto) {
-                if (inp) inp.value = '';
-                if (window.Feedback) {
-                    window.Feedback.beep('error');
-                    window.Feedback.flash('error');
-                }
-                showToast(`⛔ "${end}" é código de PRODUTO, não Endereço! Bipe a etiqueta do endereço.`, 'error');
-                return;
+            if (inp) inp.value = '';
+            if (window.Feedback) {
+                window.Feedback.beep('error');
+                window.Feedback.flash('error');
             }
+            if (ehProduto) {
+                showToast(`⛔ "${end}" é código de PRODUTO, não Endereço! Bipe a etiqueta do endereço.`, 'error');
+            } else {
+                showToast(`⛔ Endereço "${end}" não cadastrado no WMS! Cadastre os endereços antes de inventariar.`, 'error');
+            }
+            return;
         }
 
         _currentEndereco = end;
@@ -314,8 +347,8 @@ window.ColetorInventario = (function () {
             if (p) return { sku: p.sku || c, descricao: p.descricao, fabricante: p.fabricante, barcode: p.barcode };
         } catch (_) { }
 
-        // Fallback: assume o código bipado como o próprio SKU/Referência
-        return { sku: c, descricao: 'Produto ' + c, fabricante: 'N/I', barcode: c };
+        // Não cria produto genérico ("Produto Sem Nome") quando o código não está vinculado
+        return null;
     }
 
     async function processarProdutoBipado(codigo) {
@@ -326,16 +359,18 @@ window.ColetorInventario = (function () {
         if (inp) inp.value = '';
 
         let produto = _localizarProduto(rawCode);
-        // Se caiu no fallback genérico, consulta o catálogo ERP (WmsErpCatalog: SKU, ref. fabricante ou EAN)
-        if (produto && produto.fabricante === 'N/I' && window.WmsErpCatalog && typeof window.WmsErpCatalog.findByCode === 'function') {
+        if (!produto && window.WmsErpCatalog && typeof window.WmsErpCatalog.findByCode === 'function') {
             try {
-                const erpProd = await window.WmsErpCatalog.findByCode(rawCode);
+                let erpProd = await window.WmsErpCatalog.findByCode(rawCode);
+                if (!erpProd && /^0+\d+$/.test(rawCode)) {
+                    erpProd = await window.WmsErpCatalog.findByCode(rawCode.replace(/^0+/, ''));
+                }
                 if (erpProd) {
                     const fator = Number(erpProd._fatorEmbalagem || 1);
                     const embTipo = erpProd._matchedEmbalagem?.tipo || '';
                     produto = {
                         sku: erpProd.sku || rawCode,
-                        descricao: erpProd.descricao || produto.descricao,
+                        descricao: erpProd.descricao || '',
                         fabricante: erpProd.fabricante || 'ERP',
                         barcode: erpProd.ean || erpProd.codigoFab || rawCode,
                         fatorEmbalagem: fator,
@@ -344,8 +379,24 @@ window.ColetorInventario = (function () {
                 }
             } catch (_) { }
         }
-        if (!produto) {
-            showToast('Produto não identificado', 'error');
+        if (!produto || !produto.descricao) {
+            if (window.Feedback) {
+                window.Feedback.beep('error');
+                window.Feedback.flash('error');
+            }
+            const fbDiv = document.getElementById('inv-produto-feedback');
+            if (fbDiv) {
+                fbDiv.style.display = 'block';
+                fbDiv.innerHTML = `
+                    <div style="background:rgba(239,68,68,.15);border:1px solid #ef4444;border-radius:8px;padding:.75rem;color:#fca5a5;font-size:.8rem;">
+                        <div style="font-weight:700;display:flex;align-items:center;gap:.3rem;color:#ef4444;margin-bottom:.25rem;">
+                            <span class="material-icons-round">qr_code_2</span> PRODUTO NÃO CADASTRADO / SEM VÍNCULO
+                        </div>
+                        O código <strong style="font-family:monospace;color:white;">${rawCode}</strong> não está vinculado a nenhum produto cadastrado no sistema. Vincule o código de barras ao produto antes de inventariar.
+                    </div>
+                `;
+            }
+            showToast(`⛔ Código "${rawCode}" sem vínculo com produto cadastrado!`, 'error');
             return;
         }
 
@@ -409,21 +460,24 @@ window.ColetorInventario = (function () {
                     </div>
 
                     <div style="display:flex;align-items:center;gap:.5rem;margin-top:.6rem;">
-                        <button onclick="window.ColetorInventario.ajustarQtdConfirm(-1)" style="width:34px;height:34px;border-radius:6px;background:rgba(255,255,255,.1);border:none;color:white;font-size:1.1rem;cursor:pointer;">-</button>
+                        <button onclick="window.ColetorInventario.ajustarQtdConfirm(-1)" style="width:38px;height:38px;border-radius:6px;background:rgba(255,255,255,.1);border:none;color:white;font-size:1.2rem;cursor:pointer;flex-shrink:0;">-</button>
                         <input id="inv-qtd-confirm" type="number" value="${produto.fatorEmbalagem > 1 ? produto.fatorEmbalagem : ''}" placeholder="Qtd" min="1" 
-                            style="flex:1;text-align:center;font-size:1.1rem;font-weight:700;padding:.4rem;border-radius:6px;background:#0f172a;color:white;border:1px solid #38bdf8;"
+                            style="flex:1;min-width:0;text-align:center;font-size:1.15rem;font-weight:700;padding:.45rem;border-radius:6px;background:#0f172a;color:white;border:1px solid #38bdf8;"
                             onkeydown="if(event.key==='Enter') window.ColetorInventario.confirmarInclusaoItem()">
-                        <button onclick="window.ColetorInventario.ajustarQtdConfirm(1)" style="width:34px;height:34px;border-radius:6px;background:rgba(255,255,255,.1);border:none;color:white;font-size:1.1rem;cursor:pointer;">+</button>
-                        <button class="m-btn m-btn-success" onclick="window.ColetorInventario.confirmarInclusaoItem()"
-                            style="padding:0 1rem;height:34px;font-weight:700;font-size:.82rem;">
-                            Confirmar
-                        </button>
+                        <button onclick="window.ColetorInventario.ajustarQtdConfirm(1)" style="width:38px;height:38px;border-radius:6px;background:rgba(255,255,255,.1);border:none;color:white;font-size:1.2rem;cursor:pointer;flex-shrink:0;">+</button>
                     </div>
 
-                    <div style="display:flex;gap:.3rem;margin-top:.5rem;justify-content:center;">
-                        <button onclick="window.ColetorInventario.definirQtdConfirm(5)" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:white;border-radius:4px;padding:2px 8px;font-size:.7rem;cursor:pointer;">+5</button>
-                        <button onclick="window.ColetorInventario.definirQtdConfirm(10)" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:white;border-radius:4px;padding:2px 8px;font-size:.7rem;cursor:pointer;">+10</button>
-                        <button onclick="window.ColetorInventario.definirQtdConfirm(50)" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:white;border-radius:4px;padding:2px 8px;font-size:.7rem;cursor:pointer;">+50</button>
+                    <div style="display:flex;gap:.35rem;margin-top:.5rem;justify-content:center;">
+                        <button onclick="window.ColetorInventario.definirQtdConfirm(5)" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:white;border-radius:4px;padding:3px 10px;font-size:.75rem;cursor:pointer;">+5</button>
+                        <button onclick="window.ColetorInventario.definirQtdConfirm(10)" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:white;border-radius:4px;padding:3px 10px;font-size:.75rem;cursor:pointer;">+10</button>
+                        <button onclick="window.ColetorInventario.definirQtdConfirm(50)" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:white;border-radius:4px;padding:3px 10px;font-size:.75rem;cursor:pointer;">+50</button>
+                    </div>
+
+                    <div style="display:flex;justify-content:center;margin-top:.65rem;">
+                        <button class="m-btn m-btn-success" onclick="window.ColetorInventario.confirmarInclusaoItem()"
+                            style="width:100%;max-width:260px;height:40px;font-weight:800;font-size:.88rem;display:flex;align-items:center;justify-content:center;gap:.35rem;">
+                            <span class="material-icons-round" style="font-size:1.05rem;">check</span> Confirmar
+                        </button>
                     </div>
                 </div>
             `;
@@ -490,38 +544,211 @@ window.ColetorInventario = (function () {
         }
     }
 
-    /** Salva o estoque do endereço no WMS e Firestore */
-    async function concluirVao() {
+    /** Salva o endereço contado no Lote em Andamento (envia ao WMS ao clicar Finalizar Inventário) */
+    function concluirVao() {
         if (!_currentEndereco || _itensNoVao.length === 0) {
             showToast('Nenhum item registrado para salvar', 'warning');
             return;
         }
 
-        const user = JSON.parse(localStorage.getItem('logged_user') || '{"nome":"Operador Coletor"}');
-        const opNome = user.nome || user.login || 'Operador';
-
-        let ultimoRes = null;
-        for (const it of _itensNoVao) {
-            if (window.WmsStore && window.WmsStore.salvarItemInventariado) {
-                ultimoRes = await window.WmsStore.salvarItemInventariado(_currentEndereco, it, it.quantidade, opNome);
-            } else if (window.StockManager) {
-                window.StockManager.add(it.sku, it.quantidade, _currentEndereco, it.descricao, 'UN', 'INVENTARIO-WMS');
-            }
+        const lote = _getLote();
+        const idxExist = lote.findIndex(x => x.endereco === _currentEndereco);
+        const registro = {
+            endereco: _currentEndereco,
+            tipo: _tipoEndereco,
+            tarefaId: _tarefaAtiva ? _tarefaAtiva.id : null,
+            itens: _itensNoVao.map(it => ({ ...it })),
+            contadoEm: new Date().toISOString()
+        };
+        if (idxExist >= 0) {
+            lote[idxExist] = registro;
+        } else {
+            lote.push(registro);
         }
+        _saveLote(lote);
 
         const qtdTotal = _itensNoVao.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
-        if (ultimoRes && ultimoRes.cloudSynced === false) {
-            showToast(`⚠ Salvo local, mas falhou nuvem: ${ultimoRes.cloudError || 'erro Firestore'}`, 'warning');
-        } else {
-            const destInfo = ultimoRes?.tenantId ? ` (${ultimoRes.tenantId}${ultimoRes.empSuf || ''})` : '';
-            showToast(`✔ Endereço ${_currentEndereco} salvo na Nuvem${destInfo}! (${qtdTotal} un)`, 'success');
-        }
+        showToast(`✔ Endereço ${_currentEndereco} (${qtdTotal} un) adicionado ao inventário! Clique em Finalizar quando concluir.`, 'success');
         if (window.Feedback) window.Feedback.beep('success');
 
         _currentEndereco = null;
         _itensNoVao = [];
         _ultimoProdutoIdentificado = null;
         render();
+    }
+
+    function _renderTarefasWms() {
+        if (_tarefasCache === null) {
+            setTimeout(_carregarTarefas, 50);
+            return '';
+        }
+        const abertas = (_tarefasCache || []).filter(t => t.status !== 'FINALIZADA');
+        if (!abertas.length && !_tarefaAtiva) return '';
+
+        if (_tarefaAtiva) {
+            const lote = _getLote();
+            const contadosSet = new Set(lote.map(x => String(x.endereco || '').toUpperCase()));
+            const ends = _tarefaAtiva.enderecos || [];
+            const qtdContados = ends.filter(e => e.status !== 'PENDENTE' || contadosSet.has(String(e.endereco || '').toUpperCase())).length;
+            return `
+                <div class="m-card" style="margin-bottom:.75rem;border-left:3px solid #38bdf8;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem;">
+                        <strong style="font-size:.85rem;color:#38bdf8;">📋 ${_tarefaAtiva.titulo}</strong>
+                        <button onclick="window.ColetorInventario.sairTarefa()" style="background:rgba(255,255,255,.1);border:none;color:white;padding:.2rem .5rem;border-radius:5px;font-size:.7rem;cursor:pointer;">Sair da Tarefa</button>
+                    </div>
+                    <div style="font-size:.74rem;color:var(--text-secondary);margin-bottom:.5rem;">
+                        Progresso: <strong style="color:white;">${qtdContados} / ${ends.length}</strong> endereços ${_tarefaAtiva.escopoLabel ? `• ${_tarefaAtiva.escopoLabel}` : ''}
+                    </div>
+                    <div style="max-height:130px;overflow-y:auto;display:flex;flex-wrap:wrap;gap:.3rem;">
+                        ${ends.slice(0, 40).map(e => {
+                            const ok = e.status !== 'PENDENTE' || contadosSet.has(String(e.endereco || '').toUpperCase());
+                            return `<span onclick="document.getElementById('inv-endereco-inp').value='${e.endereco}';window.ColetorInventario.selecionarEnderecoManual();"
+                                style="font-family:monospace;font-size:.7rem;padding:3px 7px;border-radius:5px;cursor:pointer;border:1px solid ${ok ? 'rgba(16,185,129,.4)' : 'rgba(148,163,184,.25)'};background:${ok ? 'rgba(16,185,129,.15)' : 'rgba(255,255,255,.04)'};color:${ok ? '#10b981' : 'var(--text-primary)'};">
+                                ${ok ? '✓ ' : ''}${e.endereco}
+                            </span>`;
+                        }).join('')}
+                        ${ends.length > 40 ? `<span style="font-size:.7rem;color:var(--text-secondary);">+${ends.length - 40} endereços...</span>` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="m-card" style="margin-bottom:.75rem;border-left:3px solid #38bdf8;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
+                    <span style="font-weight:700;font-size:.82rem;color:#38bdf8;">📋 Tarefas de Inventário do WMS (${abertas.length})</span>
+                    <button onclick="window.ColetorInventario.recarregarTarefas()" style="background:none;border:none;color:#38bdf8;font-size:.72rem;cursor:pointer;">Atualizar</button>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:.4rem;">
+                    ${abertas.slice(0, 5).map(t => `
+                        <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.04);padding:.5rem .65rem;border-radius:6px;gap:.5rem;">
+                            <div style="min-width:0;">
+                                <div style="font-weight:700;font-size:.8rem;color:white;">${t.titulo}</div>
+                                <div style="font-size:.7rem;color:var(--text-secondary);">${t.escopoLabel || t.tipo} • ${t.contados || 0}/${(t.enderecos || []).length} end.</div>
+                            </div>
+                            <button onclick="window.ColetorInventario.selecionarTarefa('${t.id}')"
+                                style="background:#0ea5e9;border:none;color:white;padding:.35rem .65rem;border-radius:6px;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap;">
+                                Iniciar
+                            </button>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    function _renderLotePendente() {
+        const lote = _getLote();
+        if (!lote.length) return '';
+        const totalPecas = lote.reduce((s, reg) => s + (reg.itens || []).reduce((a, i) => a + Number(i.quantidade || 0), 0), 0);
+        return `
+            <div class="m-card" style="margin-bottom:.75rem;border-left:3px solid #10b981;background:rgba(16,185,129,.06);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
+                    <strong style="font-size:.85rem;color:#10b981;">📦 Inventário em Andamento (${lote.length} end. · ${totalPecas} un)</strong>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:.35rem;max-height:160px;overflow-y:auto;margin-bottom:.75rem;">
+                    ${lote.map((reg, idx) => {
+                        const resumo = (reg.itens || []).map(i => `${i.sku} (${i.quantidade}un)`).join(', ');
+                        return `
+                            <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.6);padding:.4rem .6rem;border-radius:6px;gap:.4rem;">
+                                <div style="min-width:0;">
+                                    <div style="font-family:monospace;font-weight:700;font-size:.78rem;color:white;">📍 ${reg.endereco}</div>
+                                    <div style="font-size:.7rem;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${resumo}</div>
+                                </div>
+                                <button onclick="window.ColetorInventario.removerDoLote(${idx})" style="background:none;border:none;color:#ef4444;cursor:pointer;padding:.2rem;" title="Remover deste inventário">
+                                    <span class="material-icons-round" style="font-size:1rem;">delete</span>
+                                </button>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+                <button class="m-btn m-btn-success" onclick="window.ColetorInventario.finalizarInventarioCompleto()"
+                    style="width:100%;font-weight:800;font-size:.88rem;padding:.75rem;display:flex;align-items:center;justify-content:center;gap:.4rem;">
+                    <span class="material-icons-round">cloud_upload</span>
+                    Finalizar Inventário e Enviar para o WMS
+                </button>
+            </div>
+        `;
+    }
+
+    function removerDoLote(idx) {
+        const lote = _getLote();
+        if (idx >= 0 && idx < lote.length) {
+            if (!confirm(`Remover endereço "${lote[idx].endereco}" deste inventário antes de enviar?`)) return;
+            lote.splice(idx, 1);
+            _saveLote(lote);
+            render();
+        }
+    }
+
+    async function finalizarInventarioCompleto() {
+        const lote = _getLote();
+        if (!lote.length) {
+            showToast('Nenhum endereço contado para finalizar.', 'warning');
+            return;
+        }
+        const totalPecas = lote.reduce((s, r) => s + (r.itens || []).reduce((a, i) => a + Number(i.quantidade || 0), 0), 0);
+        if (!confirm(`Confirmar conclusão e envio de ${lote.length} endereço(s) (${totalPecas} un) para o WMS?`)) return;
+
+        const user = JSON.parse(localStorage.getItem('logged_user') || '{"nome":"Operador Coletor"}');
+        const opNome = user.nome || user.login || 'Operador';
+
+        let enviados = 0;
+        let erroNuvem = '';
+        for (const reg of lote) {
+            for (const it of (reg.itens || [])) {
+                if (window.WmsStore && window.WmsStore.salvarItemInventariado) {
+                    const res = await window.WmsStore.salvarItemInventariado(reg.endereco, it, it.quantidade, opNome);
+                    if (res && res.cloudSynced === false && res.cloudError) erroNuvem = res.cloudError;
+                    else enviados++;
+                } else if (window.StockManager) {
+                    window.StockManager.add(it.sku, it.quantidade, reg.endereco, it.descricao, 'UN', 'INVENTARIO-WMS');
+                    enviados++;
+                }
+            }
+        }
+
+        if (_tarefaAtiva && window.WmsStore && window.WmsStore.atualizarTarefaInventario) {
+            const contadosSet = new Set(lote.map(x => String(x.endereco || '').toUpperCase()));
+            const endsAtualizados = (_tarefaAtiva.enderecos || []).map(e => {
+                if (contadosSet.has(String(e.endereco || '').toUpperCase())) {
+                    return { ...e, status: 'CONTADO', contadoEm: new Date().toISOString(), operador: opNome };
+                }
+                return e;
+            });
+            const totalContados = endsAtualizados.filter(e => e.status !== 'PENDENTE').length;
+            const concluiu = totalContados >= endsAtualizados.length;
+            await window.WmsStore.atualizarTarefaInventario(_tarefaAtiva.id, {
+                enderecos: endsAtualizados,
+                contados: totalContados,
+                status: concluiu ? 'FINALIZADA' : 'EM_ANDAMENTO',
+                ...(concluiu ? { finalizadoEm: new Date().toISOString(), finalizadoPor: opNome } : {})
+            });
+            _tarefaAtiva = null;
+            _tarefasCache = null;
+        }
+
+        _saveLote([]);
+        if (erroNuvem) {
+            showToast(`⚠ Salvo local, mas falhou nuvem em algum item: ${erroNuvem}`, 'warning');
+        } else {
+            if (window.Feedback) window.Feedback.beep('success');
+            showToast(`✅ Inventário finalizado e enviado ao WMS! (${enviados} item(ns))`, 'success');
+        }
+        render();
+    }
+
+    function selecionarTarefa(id) {
+        _tarefaAtiva = (_tarefasCache || []).find(t => t.id === id) || null;
+        render();
+    }
+    function sairTarefa() {
+        _tarefaAtiva = null;
+        render();
+    }
+    function recarregarTarefas() {
+        _tarefasCache = null;
+        _carregarTarefas();
     }
 
     function _renderHistoricoRecente() {
@@ -630,6 +857,11 @@ window.ColetorInventario = (function () {
         confirmarInclusaoItem,
         removerItem,
         concluirVao,
+        removerDoLote,
+        finalizarInventarioCompleto,
+        selecionarTarefa,
+        sairTarefa,
+        recarregarTarefas,
         estornarRegistro,
         sincronizarNuvem,
         handleScan

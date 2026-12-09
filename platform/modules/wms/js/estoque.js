@@ -259,6 +259,7 @@ function renderConsultaEstoque(container) {
                             <th>Endereço</th>
                             <th style="text-align:right;">Saldo</th>
                             <th style="text-align:right;" title="Saldo total do produto no ERP (informativo)">Saldo ERP</th>
+                            <th style="text-align:right;" title="Diferença: Total Endereçado no WMS − Saldo ERP">Diferença</th>
                             <th>UN</th>
                             <th>Lote</th>
                             <th>Validade</th>
@@ -321,11 +322,19 @@ async function _enriquecerEstoqueComErp(stockEnderecado) {
             sku: s.sku, desc: s.descricao || 'Produto', endereco: window.WmsErpCatalog.SEM_ENDERECO,
             saldo: Number(s.qtd || 0), unidade: s.unidade || 'UN', status: 'A ENDEREÇAR', lote: '-', validade: ''
         }));
+        const endPorSku = {};
+        stockEnderecado.forEach(r => {
+            const k = String(r.sku || '');
+            endPorSku[k] = (endPorSku[k] || 0) + (Number(r.saldo) || 0);
+        });
         const todas = [...stockEnderecado, ...linhasSem].map(r => {
             const erp = saldos.get(String(r.sku));
+            const saldoErp = erp ? erp.saldoErp : null;
+            const totEnd = endPorSku[String(r.sku)] || 0;
             return {
                 ...r,
-                saldoErp: erp ? erp.saldoErp : null,
+                saldoErp,
+                diferencaErp: saldoErp == null ? null : (totEnd - Number(saldoErp)),
                 desc: (r.desc === 'Produto Sem Nome' && erp) ? erp.descricao : r.desc
             };
         });
@@ -394,6 +403,9 @@ window.filterEstoque = function () {
                 <td style="font-family:monospace; font-size:0.8rem;${semEnd ? ' color:#3b82f6; font-weight:600;' : ''}">${p.endereco}</td>
                 <td style="text-align:right; font-weight:600;">${Number(p.saldo || 0).toLocaleString('pt-BR')}</td>
                 <td style="text-align:right; font-size:0.8rem; color:var(--text-secondary);">${p.saldoErp == null ? '-' : Number(p.saldoErp).toLocaleString('pt-BR')}</td>
+                <td style="text-align:right; font-size:0.8rem; font-weight:700; color:${p.diferencaErp == null ? 'var(--text-secondary)' : p.diferencaErp === 0 ? '#10b981' : p.diferencaErp > 0 ? '#f59e0b' : '#ef4444'};">
+                    ${p.diferencaErp == null ? '-' : p.diferencaErp === 0 ? '0 ✔' : (p.diferencaErp > 0 ? '+' : '') + Number(p.diferencaErp).toLocaleString('pt-BR')}
+                </td>
                 <td>${p.unidade}</td>
                 <td style="font-size:0.8rem;">${p.lote}</td>
                 <td style="font-size:0.8rem;">${p.validade || '-'}</td>
@@ -410,14 +422,14 @@ window.filterEstoque = function () {
     }).join('');
 
     if (filtered.length > LIMITE) {
-        tbody.innerHTML += `<tr><td colspan="10" style="text-align:center; padding:1rem; color:var(--text-secondary); font-size:.8rem;">
+        tbody.innerHTML += `<tr><td colspan="11" style="text-align:center; padding:1rem; color:var(--text-secondary); font-size:.8rem;">
             Mostrando ${LIMITE} de ${filtered.length.toLocaleString('pt-BR')} registros — refine a busca por SKU ou descrição.</td></tr>`;
     }
     if (filtered.length === 0) {
         const info = window._estoqueErpInfo;
         const estoqueVazio = (window._estoqueData || []).length === 0;
         tbody.innerHTML = (estoqueVazio && info && info.comSaldo > 0)
-            ? `<tr><td colspan="10" style="text-align:center; padding:2rem;">
+            ? `<tr><td colspan="11" style="text-align:center; padding:2rem;">
                    <div style="color:var(--text-secondary); margin-bottom:.85rem; font-size:.85rem;">
                        O estoque endereçado do WMS está vazio. O ERP tem saldo em <strong style="color:var(--text-primary);">${info.comSaldo.toLocaleString('pt-BR')}</strong> produto(s).
                    </div>
@@ -426,7 +438,7 @@ window.filterEstoque = function () {
                    </button>
                    <div style="color:var(--text-secondary); margin-top:.6rem; font-size:.75rem;">Os produtos entram como SEM ENDEREÇO; depois distribua pela Transferência de Endereço.</div>
                </td></tr>`
-            : `<tr><td colspan="10" style="text-align:center; padding:2rem; color:var(--text-secondary);">Nenhum produto encontrado.</td></tr>`;
+            : `<tr><td colspan="11" style="text-align:center; padding:2rem; color:var(--text-secondary);">Nenhum produto encontrado.</td></tr>`;
     }
 };
 
@@ -440,8 +452,16 @@ function renderConsultaEndereco(container) {
     const addresses = window.StockManager ? window.StockManager.getData().addresses : [];
     const stock = getMockStock();
 
+    const _parseEnd = (addrId, a = {}) => {
+        const parts = String(addrId || '').split(/[-.]+/).filter(Boolean);
+        const rua = a.street || a.rua || parts[0] || '-';
+        const predio = a.building || a.predio || parts[1] || '-';
+        const apartamento = a.apartamento || a.apto || a.level || a.andar || (parts.length >= 4 ? parts.slice(2).join('.') : parts[2]) || '-';
+        return { rua, predio, apartamento };
+    };
+
     // Get unique streets
-    const streets = [...new Set(addresses.map(a => a.street || a.rua || (a.id ? a.id.split('-')[0] : 'N/A')))].sort();
+    const streets = [...new Set(addresses.map(a => _parseEnd(a.id || a.address || '', a).rua))].filter(s => s && s !== '-').sort();
 
     container.innerHTML = `
         <div class="card" style="margin-bottom:1.5rem;">
@@ -479,7 +499,7 @@ function renderConsultaEndereco(container) {
                             <th>Endereço</th>
                             <th>Rua</th>
                             <th>Prédio</th>
-                            <th>Nível</th>
+                            <th>Apartamento</th>
                             <th>Status</th>
                             <th>SKU</th>
                             <th>Produto</th>
@@ -494,32 +514,36 @@ function renderConsultaEndereco(container) {
 
     // Enrich addresses with stock data
     window._enderecoData = addresses.map(a => {
-        const addrId = a.id || a.address || `${a.street || a.rua}-${a.building || a.predio}-${a.level || a.andar}${a.position || a.posicao}`;
-        const stockItem = stock.find(s => s.endereco === addrId);
+        const addrId = a.id || a.address || `${a.street || a.rua}-${a.building || a.predio}-${a.apartamento || a.apto || a.level || a.andar}${a.position || a.posicao || ''}`;
+        const stockItem = stock.find(s => String(s.endereco || '').toUpperCase() === String(addrId).toUpperCase());
+        const pEnd = _parseEnd(addrId, a);
         return {
             id: addrId,
-            rua: a.street || a.rua || addrId.split('-')[0] || '-',
-            predio: a.building || a.predio || addrId.split('-')[1] || '-',
-            nivel: a.level || a.andar || '-',
+            rua: pEnd.rua,
+            predio: pEnd.predio,
+            apartamento: pEnd.apartamento,
             status: a.status || 'LIVRE',
-            sku: stockItem ? stockItem.sku : '-',
-            produto: stockItem ? stockItem.desc : '-',
-            qtd: stockItem ? stockItem.saldo : 0
+            sku: stockItem ? stockItem.sku : (a.sku || '-'),
+            produto: stockItem ? stockItem.desc : (a.product || a.descricao || '-'),
+            qtd: stockItem ? stockItem.saldo : (Number(a.qty || 0))
         };
     });
 
     // If no addresses from storage, show sample
     if (window._enderecoData.length === 0) {
-        window._enderecoData = stock.map(s => ({
-            id: s.endereco,
-            rua: s.endereco.split('-')[0],
-            predio: s.endereco.split('-')[1],
-            nivel: s.endereco.split('-')[2]?.substring(0, 2) || '-',
-            status: 'OCUPADO',
-            sku: s.sku,
-            produto: s.desc,
-            qtd: s.saldo
-        }));
+        window._enderecoData = stock.map(s => {
+            const pEnd = _parseEnd(s.endereco, {});
+            return {
+                id: s.endereco,
+                rua: pEnd.rua,
+                predio: pEnd.predio,
+                apartamento: pEnd.apartamento,
+                status: 'OCUPADO',
+                sku: s.sku,
+                produto: s.desc,
+                qtd: s.saldo
+            };
+        });
     }
 
     filterEnderecos();
@@ -546,9 +570,9 @@ window.filterEnderecos = function () {
         return `
             <tr>
                 <td style="font-weight:600; font-family:monospace;">${e.id}</td>
-                <td>Rua ${e.rua}</td>
-                <td>Prédio ${e.predio}</td>
-                <td>${e.nivel}</td>
+                <td>${e.rua !== '-' ? 'Rua ' + e.rua : '-'}</td>
+                <td>${e.predio !== '-' ? 'Prédio ' + e.predio : '-'}</td>
+                <td>${e.apartamento !== '-' ? 'Apto ' + e.apartamento : '-'}</td>
                 <td><span style="padding:2px 8px; border-radius:12px; font-size:0.7rem; font-weight:600;
                     background:${statusBg}; color:${statusColor};">${e.status}</span></td>
                 <td style="font-family:monospace; font-size:0.8rem;">${e.sku}</td>

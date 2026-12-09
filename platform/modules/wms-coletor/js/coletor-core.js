@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.30';
+const COLETOR_VERSION = '3.23.31';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -264,6 +264,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             const banner = document.getElementById('coletor-update-banner');
             if (banner) banner.style.display = 'none';
         });
+
+    // Sincroniza endereços e catálogo ERP da filial em background para validações no Coletor
+    const _syncColetorBases = async () => {
+        try {
+            if (window.WmsStore && typeof window.WmsStore.sincronizarEnderecos === 'function') {
+                await window.WmsStore.sincronizarEnderecos();
+            }
+            if (window.WmsErpCatalog && typeof window.WmsErpCatalog.hidratarNuvem === 'function') {
+                await window.WmsErpCatalog.hidratarNuvem();
+            }
+        } catch (_) { }
+    };
+    setTimeout(_syncColetorBases, 400);
+    window.addEventListener('wms-filial-changed', _syncColetorBases);
 });
 
 

@@ -1,5 +1,5 @@
 {
-  "version": "3.23.30",
-  "build": 181,
-  "last_change": "2026-12-08: Inicializa Firebase App via ParreiraAuth.getDB() no Coletor (corrige 'No Firebase App [DEFAULT]') + botão Enviar p/ Nuvem no Inventário"
+  "version": "3.23.31",
+  "build": 182,
+  "last_change": "2026-12-08: Botão Confirmar centralizado abaixo, bloqueio estrito sem vínculo de produto/endereço, Tarefas WMS e botão Finalizar Inventário"
 }

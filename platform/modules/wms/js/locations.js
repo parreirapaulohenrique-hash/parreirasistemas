@@ -245,7 +245,7 @@ window.openNovoEnderecoModal = function () {
     const lA = document.getElementById('lblFormApto');
     if (lR) lR.textContent = (cfg.labels?.rua || 'Rua') + ' *';
     if (lP) lP.textContent = (cfg.labels?.predio || 'Prédio') + ' *';
-    if (lA) lA.textContent = (cfg.labels?.apto || 'Apto') + ' *';
+    if (lA) lA.textContent = (cfg.labels?.apto || 'Apartamento') + ' *';
 
     // Renderizar campos customizados
     renderCamposCustomizadosNoForm({});
@@ -280,7 +280,7 @@ window.openEditarEnderecoModal = function (id) {
     const lA = document.getElementById('lblFormApto');
     if (lR) lR.textContent = (cfg.labels?.rua || 'Rua') + ' *';
     if (lP) lP.textContent = (cfg.labels?.predio || 'Prédio') + ' *';
-    if (lA) lA.textContent = (cfg.labels?.apto || 'Apto') + ' *';
+    if (lA) lA.textContent = (cfg.labels?.apto || 'Apartamento') + ' *';
 
     // Renderizar campos customizados com os valores existentes
     renderCamposCustomizadosNoForm(loc);
@@ -760,8 +760,8 @@ window.loadLocationsView = async function () {
                             <label class="text-secondary" style="font-size:0.75rem; display:block;">Prédio</label>
                             <input type="text" id="filterPredio" class="form-input" placeholder="Todos" style="font-size:0.85rem;">
                         </div>
-                        <div style="width:70px;">
-                            <label class="text-secondary" style="font-size:0.75rem; display:block;">Nível</label>
+                        <div style="width:90px;">
+                            <label class="text-secondary" style="font-size:0.75rem; display:block;">Apartamento</label>
                             <input type="text" id="filterNivel" class="form-input" placeholder="Todos" style="font-size:0.85rem;">
                         </div>
                         <div style="width:120px;">
@@ -825,7 +825,7 @@ window.loadLocationsView = async function () {
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Área</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Rua</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Prédio</th>
-                                    <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Nível</th>
+                                    <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Apartamento</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Apto</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Tipo</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Equipamento</th>
@@ -905,7 +905,7 @@ window.loadLocationsView = async function () {
                                 </div>
                             </div>
                             <div>
-                                <label class="text-secondary" style="font-size:0.75rem; display:block; margin-bottom:0.4rem; font-weight:600; text-transform:uppercase;">Nível (Dê/Até)</label>
+                                <label class="text-secondary" style="font-size:0.75rem; display:block; margin-bottom:0.4rem; font-weight:600; text-transform:uppercase;">Apartamento (De/Até)</label>
                                 <div style="display:flex; gap:0.4rem; align-items:center;">
                                     <input type="number" id="genNivelIni" class="form-input" value="1" min="1" style="text-align:center;">
                                     <span style="color:var(--text-secondary);">-</span>
@@ -1744,7 +1744,7 @@ const _XLS_FIELD_LABELS = {
     area:     'Área',
     rua:      'Rua',
     predio:   'Prédio',
-    nivel:    'Nível',
+    nivel:    'Apartamento',
     posicao:  'Apto / Posição',
     endereco: 'Endereço Completo',
     tipo:     'Tipo',

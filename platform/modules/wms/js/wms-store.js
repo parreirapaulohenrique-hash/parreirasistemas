@@ -727,6 +727,51 @@ window.WmsStore = (function () {
         return { sucesso: true, endereco: endNorm, sku: skuNorm };
     }
 
+    // ─── TAREFAS DE INVENTÁRIO / BALANÇO GERAL ───────────────────────────────
+    function _tarefasInvCol(tid) {
+        return _db().collection('tenants').doc(tid).collection('inventarios_tarefas' + _empSuf());
+    }
+
+    async function criarTarefaInventario(tarefa) {
+        const tid = _tid();
+        const id = tarefa.id || ('TINV-' + Date.now());
+        const doc = {
+            ...tarefa,
+            id,
+            tenantId: tid,
+            empId: (window.WmsFilial && window.WmsFilial.getEmpId) ? window.WmsFilial.getEmpId() : 1,
+            status: tarefa.status || 'ABERTA',
+            contados: Number(tarefa.contados || 0),
+            criadoEmMs: Date.now(),
+            criadoEm: TS()
+        };
+        await _tarefasInvCol(tid).doc(id).set(doc, { merge: true });
+        return doc;
+    }
+
+    async function listarTarefasInventario() {
+        try {
+            const snap = await _tarefasInvCol(_tid()).orderBy('criadoEmMs', 'desc').limit(50).get();
+            return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } catch (e) {
+            console.warn('[WmsStore] listarTarefasInventario:', e.message);
+            return [];
+        }
+    }
+
+    async function atualizarTarefaInventario(id, patch) {
+        try {
+            await _tarefasInvCol(_tid()).doc(String(id)).set(
+                { ...patch, atualizadoEm: TS() },
+                { merge: true }
+            );
+            return true;
+        } catch (e) {
+            console.warn('[WmsStore] atualizarTarefaInventario:', e.message);
+            return false;
+        }
+    }
+
     // ─── ONDAS E PICKING (OUTBOUND) ───────────────────────────────────────────
     function _ondasCol(tid) {
         return _db().collection('tenants').doc(tid).collection('ondas');
@@ -1150,6 +1195,9 @@ window.WmsStore = (function () {
         validarAlocacaoArmazenagem,
         salvarItemInventariado,
         estornarItemInventariado,
+        criarTarefaInventario,
+        listarTarefasInventario,
+        atualizarTarefaInventario,
         // Ondas e Picking (Outbound)
         criarOnda,
         listarOndas,
