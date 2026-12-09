@@ -306,6 +306,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                             localStorage.setItem('wms_mock_data' + suf, JSON.stringify(addrs));
                         } catch (qe) { }
 
+                        const curView = window.currentWmsView || '';
+                        if ((curView === 'est-consulta' || curView === 'est-endereco') && typeof window.loadEstoqueView === 'function') {
+                            window.loadEstoqueView(curView);
+                        }
                         if (document.getElementById('view-dashboard') && document.getElementById('view-dashboard').style.display !== 'none') {
                             if (window.WMS3D && window.WMS3D.updateData) {
                                 WMS3D.updateData();
@@ -618,6 +622,11 @@ function _updateSyncStatus(status, info) {
     el.innerHTML = `
         <span class="material-icons-round" ${spinning} style="font-size:.9rem;color:${s.color};vertical-align:middle;">${s.icon}</span>
         <span style="color:${s.color};">${s.text}</span>`;
+    try {
+        const tid = window.ParreiraAuth?.getTenantId?.() || window.ParreiraAuth?.getSessao?.()?.tenantId || '?';
+        const empSuf = (window.WmsFilial && typeof window.WmsFilial.getEmpSuffix === 'function') ? window.WmsFilial.getEmpSuffix() : '';
+        el.title = `Base nuvem: tenants/${tid}/enderecos${empSuf}`;
+    } catch (_) { }
 }
 window._updateSyncStatus = _updateSyncStatus;
 

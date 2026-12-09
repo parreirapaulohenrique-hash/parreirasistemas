@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.28';
+const COLETOR_VERSION = '3.23.29';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {

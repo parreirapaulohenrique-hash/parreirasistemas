@@ -1,6 +1,6 @@
 {
-  "version": "2.12.6",
+  "version": "2.12.7",
   "date": "2026-12-08",
-  "build": "20261208-2105",
-  "last_change": "WMS Core: define window.currentWmsView no switchView para re-renderizar Consulta por Endereço/Estoque automaticamente após sync da filial"
+  "build": "20261208-2130",
+  "last_change": "WMS/Store: expõe erro real de Firestore ao salvar inventário e atualiza Consulta por Endereço em tempo real no listener inicial"
 }

@@ -297,15 +297,18 @@ window.WmsStore = (function () {
         return total;
     }
 
-    /** Atualiza (merge) um único endereço no Firestore. Falha silenciosamente. */
-    async function atualizarEndereco(id, update) {
+    /** Atualiza (merge) um único endereço no Firestore. */
+    async function atualizarEndereco(id, update, throwOnError = false) {
         try {
             await _enderecosCol(_tid()).doc(String(id)).set(
                 { ...update, atualizadoEm: TS() },
                 { merge: true }
             );
+            return true;
         } catch (e) {
             console.warn('[WmsStore] atualizarEndereco falhou:', e);
+            if (throwOnError) throw e;
+            return false;
         }
     }
 
@@ -618,7 +621,7 @@ window.WmsStore = (function () {
                 endUpdate.qty = 0;
                 endUpdate.quantidade = 0;
             }
-            await atualizarEndereco(endNorm, endUpdate);
+            await atualizarEndereco(endNorm, endUpdate, true);
 
             // 5b. Registra log de inventário no Firestore do tenant
             await _db().collection('tenants').doc(tid).collection('inventarios').add({
@@ -628,16 +631,17 @@ window.WmsStore = (function () {
                 descricao: desc,
                 quantidade: qty,
                 operador: operador,
+                empId: (window.WmsFilial && window.WmsFilial.getEmpId) ? window.WmsFilial.getEmpId() : 1,
                 criadoEm: TS(),
                 tenantId: tid
             }).catch(e => console.warn('[WmsStore] Falha ao gravar log no Firestore:', e.message));
 
-            console.log(`☁️ [WmsStore] Inventário do vão ${endNorm} (${sku}: ${qty} un) sincronizado no Firestore!`);
+            console.log(`☁️ [WmsStore] Inventário de ${endNorm} (${sku}: ${qty} un) sincronizado em tenants/${tid}/enderecos${_empSuf()}!`);
+            return { sucesso: true, cloudSynced: true, tenantId: tid, empSuf: _empSuf(), endereco: endNorm, sku, quantidade: qty };
         } catch (fsErr) {
             console.warn('[WmsStore] Não foi possível sincronizar inventário no Firestore agora (salvo localmente):', fsErr.message);
+            return { sucesso: true, cloudSynced: false, cloudError: fsErr.message, endereco: endNorm, sku, quantidade: qty };
         }
-
-        return { sucesso: true, endereco: endNorm, sku, quantidade: qty };
     }
 
     /** Estorna/desfaz um item inventariado incorretamente (Local + Firestore) e reconcilia SEM ENDEREÇO */

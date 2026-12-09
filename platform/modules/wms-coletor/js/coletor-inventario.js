@@ -500,16 +500,22 @@ window.ColetorInventario = (function () {
         const user = JSON.parse(localStorage.getItem('logged_user') || '{"nome":"Operador Coletor"}');
         const opNome = user.nome || user.login || 'Operador';
 
+        let ultimoRes = null;
         for (const it of _itensNoVao) {
             if (window.WmsStore && window.WmsStore.salvarItemInventariado) {
-                await window.WmsStore.salvarItemInventariado(_currentEndereco, it, it.quantidade, opNome);
+                ultimoRes = await window.WmsStore.salvarItemInventariado(_currentEndereco, it, it.quantidade, opNome);
             } else if (window.StockManager) {
                 window.StockManager.add(it.sku, it.quantidade, _currentEndereco, it.descricao, 'UN', 'INVENTARIO-WMS');
             }
         }
 
         const qtdTotal = _itensNoVao.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
-        showToast(`✔ Endereço ${_currentEndereco} salvo e sincronizado na Nuvem! (${qtdTotal} un)`, 'success');
+        if (ultimoRes && ultimoRes.cloudSynced === false) {
+            showToast(`⚠ Salvo local, mas falhou nuvem: ${ultimoRes.cloudError || 'erro Firestore'}`, 'warning');
+        } else {
+            const destInfo = ultimoRes?.tenantId ? ` (${ultimoRes.tenantId}${ultimoRes.empSuf || ''})` : '';
+            showToast(`✔ Endereço ${_currentEndereco} salvo na Nuvem${destInfo}! (${qtdTotal} un)`, 'success');
+        }
         if (window.Feedback) window.Feedback.beep('success');
 
         _currentEndereco = null;
