@@ -1,6 +1,6 @@
 {
-  "version": "2.12.5",
+  "version": "2.12.6",
   "date": "2026-12-08",
-  "build": "20261208-1725",
-  "last_change": "WMS Core: atualiza badge de sync, hidrata semEndereco e re-renderiza Consulta de Estoque/Endereço automaticamente após resolução da filial (wms-filial-changed)"
+  "build": "20261208-2105",
+  "last_change": "WMS Core: define window.currentWmsView no switchView para re-renderizar Consulta por Endereço/Estoque automaticamente após sync da filial"
 }

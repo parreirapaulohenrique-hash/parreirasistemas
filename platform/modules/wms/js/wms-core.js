@@ -482,6 +482,7 @@ const VIEW_ALIASES = {
 
 // --- Navigation ---
 function switchView(viewId) {
+    window.currentWmsView = viewId;
     // Check alias
     const resolvedId = VIEW_ALIASES[viewId] || viewId;
 
