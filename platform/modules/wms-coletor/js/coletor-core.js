@@ -38,7 +38,7 @@ window.saveWmsConfig = function (cfg) {
 // WMS Coletor Ã¢â‚¬â€ Core Logic
 // Navigation, Auth, Scanner, Shared Data Access
 
-const COLETOR_VERSION = '3.23.29';
+const COLETOR_VERSION = '3.23.30';
 
 // ===== Auth Check =====
 document.addEventListener('DOMContentLoaded', async () => {
@@ -48,6 +48,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.location.href = 'login.html';
         return;
     }
+
+    // Garante inicialização do Firebase App (auth.js usa lazy init) antes de qualquer chamada Auth/Firestore
+    try { if (window.ParreiraAuth?.getDB) window.ParreiraAuth.getDB(); } catch (e) { }
+    try { if (window.ParreiraAuth?.ensureAuth) await window.ParreiraAuth.ensureAuth(); } catch (e) { }
 
     // Aguarda Firebase Auth restaurar a sessão anônima do IndexedDB.
     // Sem isso, WmsStore faz chamadas Firestore com request.auth=null

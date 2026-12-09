@@ -1,6 +1,6 @@
 {
-  "version": "2.12.7",
+  "version": "2.12.8",
   "date": "2026-12-08",
-  "build": "20261208-2130",
-  "last_change": "WMS/Store: expõe erro real de Firestore ao salvar inventário e atualiza Consulta por Endereço em tempo real no listener inicial"
+  "build": "20261208-2155",
+  "last_change": "WmsStore: inicializa Firebase App automaticamente via ParreiraAuth.getDB() quando necessário"
 }

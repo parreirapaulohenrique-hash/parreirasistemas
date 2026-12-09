@@ -532,9 +532,15 @@ window.ColetorInventario = (function () {
             const recentes = logs.slice(0, 6);
             return `
                 <div class="m-card" style="margin-top:.75rem;border-left:3px solid #f59e0b;">
-                    <div style="font-weight:700;font-size:.82rem;color:#f59e0b;margin-bottom:.5rem;display:flex;align-items:center;gap:.35rem;">
-                        <span class="material-icons-round" style="font-size:1rem;">history</span>
-                        Últimos Endereços Inventariados (Correção / Estorno)
+                    <div style="font-weight:700;font-size:.82rem;color:#f59e0b;margin-bottom:.5rem;display:flex;align-items:center;justify-content:space-between;gap:.35rem;">
+                        <span style="display:flex;align-items:center;gap:.35rem;">
+                            <span class="material-icons-round" style="font-size:1rem;">history</span>
+                            Últimos Endereços (Correção / Estorno)
+                        </span>
+                        <button onclick="window.ColetorInventario.sincronizarNuvem()"
+                            style="background:rgba(14,165,233,.18);border:1px solid rgba(14,165,233,.4);color:#38bdf8;padding:.25rem .55rem;border-radius:6px;font-size:.68rem;font-weight:700;cursor:pointer;white-space:nowrap;">
+                            ☁ Enviar p/ Nuvem
+                        </button>
                     </div>
                     <div style="display:flex;flex-direction:column;gap:.4rem;">
                         ${recentes.map((l, idx) => `
@@ -593,6 +599,27 @@ window.ColetorInventario = (function () {
         }
     }
 
+    async function sincronizarNuvem() {
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        const logs = JSON.parse(localStorage.getItem('wms_inventario_logs' + suf) || '[]');
+        if (!logs.length) { showToast('Nenhum lançamento local para enviar.', 'info'); return; }
+        let ok = 0;
+        let erro = '';
+        for (const l of logs) {
+            if (window.WmsStore && window.WmsStore.salvarItemInventariado) {
+                const res = await window.WmsStore.salvarItemInventariado(l.endereco, { sku: l.sku, descricao: l.descricao }, l.quantidade, l.operador || 'Coletor');
+                if (res && res.cloudSynced) ok++;
+                else if (res && res.cloudError) erro = res.cloudError;
+            }
+        }
+        if (ok > 0) {
+            if (window.Feedback) window.Feedback.beep('success');
+            showToast(`☁ ${ok} lançamento(s) sincronizado(s) na Nuvem!`, 'success');
+        } else {
+            showToast(`⚠ Falha ao sincronizar: ${erro || 'sem conexão'}`, 'warning');
+        }
+    }
+
     return {
         render,
         selecionarEnderecoManual,
@@ -604,6 +631,7 @@ window.ColetorInventario = (function () {
         removerItem,
         concluirVao,
         estornarRegistro,
+        sincronizarNuvem,
         handleScan
     };
 

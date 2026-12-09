@@ -9,7 +9,12 @@
 window.WmsStore = (function () {
 
     // ─── DB helper ───────────────────────────────────────────────────────────
-    function _db() { return firebase.firestore(); }
+    function _db() {
+        if (typeof firebase !== 'undefined' && (!firebase.apps || !firebase.apps.length) && window.ParreiraAuth?.getDB) {
+            return window.ParreiraAuth.getDB();
+        }
+        return firebase.firestore();
+    }
     function _tid() {
         // Tenta getTenantId primeiro; fallback para sessão (timing issue no carregamento inicial)
         const tid = window.ParreiraAuth?.getTenantId?.()
