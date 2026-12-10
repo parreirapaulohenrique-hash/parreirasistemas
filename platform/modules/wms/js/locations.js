@@ -40,7 +40,7 @@ window.getEnderecamentoConfig = function () {
         const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
         const raw = localStorage.getItem('wms_enderecamento_config' + suf);
         if (raw) return JSON.parse(raw);
-    } catch (_) {}
+    } catch (_) { }
     return {
         labels: {
             rua: 'Rua',
@@ -821,12 +821,9 @@ window.loadLocationsView = async function () {
                             <thead id="locationsTableHead" style="position:sticky; top:0; background:var(--bg-card); z-index:1;">
                                 <tr>
                                     <th style="padding:0.6rem; text-align:left; border-bottom:1px solid var(--border-color);">Endereço</th>
-                                    <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Depósito</th>
-                                    <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Área</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Rua</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Prédio</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Apartamento</th>
-                                    <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Apto</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Tipo</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Equipamento</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Operação</th>
@@ -966,7 +963,7 @@ window.loadLocationsView = async function () {
         // Popular selects de Rua
         const sIni = document.getElementById('genRuaIni');
         const sEnd = document.getElementById('genRuaEnd');
-        for(let i=1; i<=99; i++) {
+        for (let i = 1; i <= 99; i++) {
             const val = i.toString().padStart(2, '0');
             sIni.options.add(new Option('Rua ' + val, val));
             sEnd.options.add(new Option('Rua ' + val, val));
@@ -1014,7 +1011,7 @@ function updateMassPreview() {
         const nEnd = parseInt(document.getElementById('genNivelEnd').value);
         const aIni = parseInt(document.getElementById('genAptoIni').value);
         const aEnd = parseInt(document.getElementById('genAptoEnd').value);
-        
+
         const filterType = document.querySelector('.btn-filter.active')?.getAttribute('data-type') || 'todos';
 
         let count = 0;
@@ -1129,9 +1126,9 @@ window.generateLocationsMassive = async function () {
         locationsState.gridData = existing;
         filterGrid();
         if (window.updateDashboardStats) window.updateDashboardStats();
-        
+
         document.getElementById('modalGenerator').style.display = 'none';
-        
+
         let msg = `${newLocs.length} endereços gerados com sucesso!`;
         if (duplicates > 0) msg += `\n(${duplicates} duplicados ignorados)`;
         alert(msg);
@@ -1160,10 +1157,10 @@ window.loadLocationsData = async function () {
                 data = await WmsStore.listarEnderecos();
                 // Tenta salvar no localStorage para próximas visitas
                 if (data.length > 0) {
-                    try { localStorage.setItem(key, JSON.stringify(data)); } catch(e) {}
+                    try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) { }
                     console.log('[WMS] loadLocationsData: ' + data.length + ' end. carregados do Firestore.');
                 }
-            } catch(fe) {
+            } catch (fe) {
                 console.warn('[WMS] Firestore fallback falhou:', fe);
             }
         }
@@ -1191,27 +1188,27 @@ window.toggleViewMode = function () {
     filterGrid();
 }
 
-window.setLateralMode = function() {
+window.setLateralMode = function () {
     locationsState.viewMode = 'lateral';
 
     // Usa dados em memória (não relê localStorage)
     const data = locationsState.gridData || [];
     const streets = [...new Set(data.map(l => l.rua))].sort();
     const sel = document.getElementById('latRua');
-    if(sel) {
+    if (sel) {
         sel.innerHTML = '';
-        streets.forEach(s => sel.add(new Option('Rua '+s, s)));
-        if(streets.length > 0 && !locationsState.lateralRua) {
+        streets.forEach(s => sel.add(new Option('Rua ' + s, s)));
+        if (streets.length > 0 && !locationsState.lateralRua) {
             locationsState.lateralRua = streets[0];
             sel.value = streets[0];
-        } else if(locationsState.lateralRua) {
+        } else if (locationsState.lateralRua) {
             sel.value = locationsState.lateralRua;
         }
     }
     filterGrid();
 }
 
-window.setLateralLado = function(lado) {
+window.setLateralLado = function (lado) {
     locationsState.lateralLado = lado;
     document.querySelectorAll('.btn-lat-lado').forEach(b => {
         b.classList.toggle('active', b.getAttribute('data-lado') === lado);
@@ -1219,20 +1216,20 @@ window.setLateralLado = function(lado) {
     updateLateralView();
 }
 
-window.updateLateralView = function() {
+window.updateLateralView = function () {
     const canvas = document.getElementById('lateralCanvas');
     if (!canvas) return;
-    
+
     const rua = document.getElementById('latRua')?.value;
-    if(!rua) {
+    if (!rua) {
         canvas.innerHTML = '<div style="color:var(--text-secondary);">Selecione uma rua para visualizar os racks.</div>';
         return;
     }
     locationsState.lateralRua = rua;
     const lado = locationsState.lateralLado;
-    
+
     const data = (locationsState.gridData || []).filter(l => l.rua === rua);
-    
+
     let filtered = data.filter(l => {
         const p = parseInt(l.predio);
         return lado === 'par' ? p % 2 === 0 : p % 2 !== 0;
@@ -1246,25 +1243,25 @@ window.updateLateralView = function() {
         return;
     }
 
-    const predios = [...new Set(filtered.map(l => l.predio))].sort((a,b) => parseInt(a) - parseInt(b));
-    const niveis = [...new Set(filtered.map(l => l.nivel))].sort((a,b) => parseInt(b) - parseInt(a));
-    
+    const predios = [...new Set(filtered.map(l => l.predio))].sort((a, b) => parseInt(a) - parseInt(b));
+    const niveis = [...new Set(filtered.map(l => l.nivel))].sort((a, b) => parseInt(b) - parseInt(a));
+
     let html = `<div style="display:flex; gap:3rem; align-items:flex-end; padding:4rem 2rem; min-width:max-content;">`;
-    
+
     predios.forEach(p => {
         html += `
         <div style="display:flex; flex-direction:column; align-items:center; gap:0.5rem;">
             <div style="font-size:0.75rem; font-weight:800; color:var(--primary-color); background:rgba(0,0,0,0.3); padding:2px 8px; border-radius:4px;">P${p}</div>
             <div style="display:flex; flex-direction:column; gap:8px; background:rgba(255,255,255,0.03); padding:10px; border-radius:4px; border-left:4px solid #475569; border-bottom:8px solid #1e293b; box-shadow: 10px 10px 20px rgba(0,0,0,0.4);">
         `;
-        
+
         niveis.forEach(n => {
             const loc = filtered.find(l => l.predio === p && l.nivel === n);
             if (loc) {
                 const isOccupied = loc.status === 'OCUPADO';
                 const color = loc.status === 'LIVRE' ? '#10b981' : isOccupied ? '#3b82f6' : '#f59e0b';
                 const shadow = isOccupied ? 'rgba(59, 130, 246, 0.4)' : 'transparent';
-                
+
                 html += `
                 <div class="rack-box-3d" onclick="renderLateralDetails('${loc.id}')" title="Endereço: ${loc.id}"
                      style="width:60px; height:45px; background:${color}; border-radius:3px; cursor:pointer; 
@@ -1279,25 +1276,25 @@ window.updateLateralView = function() {
                 html += `<div style="width:60px; height:45px; border:1px dashed rgba(255,255,255,0.05); transform: skewY(-8deg);"></div>`;
             }
         });
-        
+
         html += `</div></div>`;
     });
-    
+
     html += `</div>`;
     canvas.innerHTML = html;
 }
 
-window.renderLateralDetails = function(id) {
+window.renderLateralDetails = function (id) {
     const loc = (locationsState.gridData || []).find(l => l.id === id);
-    if(!loc) return;
+    if (!loc) return;
 
-    if(loc.status !== 'OCUPADO') {
+    if (loc.status !== 'OCUPADO') {
         alert(`Endereço ${id} está LIVRE.`);
         return;
     }
 
     let detailModal = document.getElementById('lateralDetailModal');
-    if(!detailModal) {
+    if (!detailModal) {
         detailModal = document.createElement('div');
         detailModal.id = 'lateralDetailModal';
         detailModal.style.cssText = `position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:2000; display:none; align-items:center; justify-content:center;`;
@@ -1532,9 +1529,9 @@ function renderGridView(data) {
         card.className = 'location-card';
 
         const colors = {
-            'LIVRE':    { bg: 'rgba(16, 185, 129, 0.1)', border: '#10b981', text: '#10b981' },
-            'OCUPADO':  { bg: 'rgba(239, 68, 68, 0.1)',   border: '#ef4444', text: '#ef4444' },
-            'BLOQUEADO':{ bg: 'rgba(245, 158, 11, 0.1)',  border: '#f59e0b', text: '#f59e0b' }
+            'LIVRE': { bg: 'rgba(16, 185, 129, 0.1)', border: '#10b981', text: '#10b981' },
+            'OCUPADO': { bg: 'rgba(239, 68, 68, 0.1)', border: '#ef4444', text: '#ef4444' },
+            'BLOQUEADO': { bg: 'rgba(245, 158, 11, 0.1)', border: '#f59e0b', text: '#f59e0b' }
         };
         const c = colors[loc.status] || colors['LIVRE'];
 
@@ -1554,11 +1551,11 @@ function renderGridView(data) {
         const bar = document.createElement('div');
         bar.style.cssText = 'grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:.5rem;padding:.75rem 0;';
         bar.innerHTML = `
-            <button class="btn btn-secondary" style="padding:.3rem .7rem;font-size:.8rem;" ${ page === 0 ? 'disabled' : '' }
-                onclick="locationsState.gridPage=${page-1};renderGridView(locationsState._filteredCache)">&laquo; Ant</button>
-            <span style="font-size:.8rem;color:var(--text-secondary);">P&aacute;g ${page+1} / ${totalPages} &bull; ${data.length} end.</span>
-            <button class="btn btn-secondary" style="padding:.3rem .7rem;font-size:.8rem;" ${ page >= totalPages-1 ? 'disabled' : '' }
-                onclick="locationsState.gridPage=${page+1};renderGridView(locationsState._filteredCache)">Prox &raquo;</button>`;
+            <button class="btn btn-secondary" style="padding:.3rem .7rem;font-size:.8rem;" ${page === 0 ? 'disabled' : ''}
+                onclick="locationsState.gridPage=${page - 1};renderGridView(locationsState._filteredCache)">&laquo; Ant</button>
+            <span style="font-size:.8rem;color:var(--text-secondary);">P&aacute;g ${page + 1} / ${totalPages} &bull; ${data.length} end.</span>
+            <button class="btn btn-secondary" style="padding:.3rem .7rem;font-size:.8rem;" ${page >= totalPages - 1 ? 'disabled' : ''}
+                onclick="locationsState.gridPage=${page + 1};renderGridView(locationsState._filteredCache)">Prox &raquo;</button>`;
         grid.appendChild(bar);
     }
 }
@@ -1573,18 +1570,15 @@ function renderTableView(data) {
     };
 
     const thead = document.getElementById('locationsTableHead');
-    const customVisible = (cfg.camposCustomizados || []).filter(c => c.exibirTabela !== false);
+    const customVisible = (cfg.camposCustomizados || []).filter(c => c && c.exibirTabela !== false && (c.nome || c.label));
     if (thead) {
-        let customThs = customVisible.map(c => `<th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">${c.nome}</th>`).join('');
+        let customThs = customVisible.map(c => `<th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">${c.nome || c.label}</th>`).join('');
         thead.innerHTML = `
             <tr>
                 <th style="padding:0.6rem; text-align:left; border-bottom:1px solid var(--border-color);">Endereço</th>
-                <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Depósito</th>
-                <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Área</th>
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">${cfg.lblRua || 'Rua'}</th>
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">${cfg.lblPredio || 'Prédio'}</th>
-                <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Nível</th>
-                <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">${cfg.lblApto || 'Apto'}</th>
+                <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">${cfg.lblApto || 'Apartamento'}</th>
                 ${customThs}
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Tipo</th>
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Equipamento</th>
@@ -1597,7 +1591,7 @@ function renderTableView(data) {
         `;
     }
 
-    const totalCols = 14 + customVisible.length;
+    const totalCols = 11 + customVisible.length;
 
     if (data.length === 0) {
         tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center;padding:2rem;color:var(--text-secondary);">Nenhum endereço encontrado.</td></tr>`;
@@ -1615,20 +1609,23 @@ function renderTableView(data) {
         const color = colors[loc.status] || '#94a3b8';
 
         let customTds = customVisible.map(c => {
-            const val = (loc[c.chave] !== undefined && loc[c.chave] !== null && loc[c.chave] !== '') ? loc[c.chave] : '-';
+            const k = c.chave || c.key;
+            const val = (loc[k] !== undefined && loc[k] !== null && loc[k] !== '') ? loc[k] : '-';
             return `<td style="padding:0.5rem;text-align:center;font-size:0.75rem;color:var(--text-secondary);">${val}</td>`;
         }).join('');
+
+        const endParts = String(loc.id || loc.address || '').split(/[-.]+/).filter(Boolean);
+        const ruaVal = loc.rua || loc.street || endParts[0] || '-';
+        const predioVal = loc.predio || loc.building || endParts[1] || '-';
+        const aptoVal = loc.apartamento || loc.apto || loc.posicao || (endParts.length >= 4 ? endParts.slice(2).join('.') : endParts[2]) || '-';
 
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid var(--border-color)';
         tr.innerHTML = `
             <td style="padding:0.5rem 0.6rem;font-weight:600;">${loc.id}</td>
-            <td style="padding:0.5rem;text-align:center;">${loc.deposito || '-'}</td>
-            <td style="padding:0.5rem;text-align:center;">${loc.area || '-'}</td>
-            <td style="padding:0.5rem;text-align:center;">${loc.rua}</td>
-            <td style="padding:0.5rem;text-align:center;">${loc.predio}</td>
-            <td style="padding:0.5rem;text-align:center;">${loc.nivel}</td>
-            <td style="padding:0.5rem;text-align:center;">${loc.posicao || loc.apto}</td>
+            <td style="padding:0.5rem;text-align:center;">${ruaVal}</td>
+            <td style="padding:0.5rem;text-align:center;">${predioVal}</td>
+            <td style="padding:0.5rem;text-align:center;">${aptoVal}</td>
             ${customTds}
             <td style="padding:0.5rem;text-align:center;"><span style="background:var(--bg-lighter);padding:2px 6px;border-radius:4px;font-size:0.7rem;">${loc.tipo || 'Padrão'}</span></td>
             <td style="padding:0.5rem;text-align:center;font-size:0.75rem;color:var(--text-secondary);">${loc.equipamento || '-'}</td>
@@ -1645,8 +1642,8 @@ function renderTableView(data) {
                 <button onclick="window.WmsEtiquetas && WmsEtiquetas.imprimirEtiquetaHtml({ endereco: '${loc.id}', tipo: '${loc.tipo || 'PICKING'}' })" style="background:none;border:none;cursor:pointer;color:var(--primary-color,#3b82f6);" title="Imprimir Etiqueta Térmica / ZPL">
                     <span class="material-icons-round" style="font-size:1.1rem;">qr_code_2</span>
                 </button>
-                <button onclick="toggleBlock('${loc.id}')" style="background:none;border:none;cursor:pointer;color:${loc.status==='BLOQUEADO'?'#10b981':'#f59e0b'};" title="${loc.status==='BLOQUEADO'?'Desbloquear':'Bloquear'}">
-                    <span class="material-icons-round" style="font-size:1.1rem;">${loc.status==='BLOQUEADO'?'lock_open':'lock'}</span>
+                <button onclick="toggleBlock('${loc.id}')" style="background:none;border:none;cursor:pointer;color:${loc.status === 'BLOQUEADO' ? '#10b981' : '#f59e0b'};" title="${loc.status === 'BLOQUEADO' ? 'Desbloquear' : 'Bloquear'}">
+                    <span class="material-icons-round" style="font-size:1.1rem;">${loc.status === 'BLOQUEADO' ? 'lock_open' : 'lock'}</span>
                 </button>
                 <button onclick="deleteLocation('${loc.id}')" style="background:none;border:none;cursor:pointer;color:#ef4444;" title="Excluir">
                     <span class="material-icons-round" style="font-size:1.1rem;">delete</span>
@@ -1661,13 +1658,13 @@ function renderTableView(data) {
     if (paginationEl) {
         if (totalPages > 1) {
             paginationEl.innerHTML = `
-                <button class="btn btn-secondary" style="padding:.3rem .7rem;font-size:.8rem;" ${ page===0?'disabled':'' }
-                    onclick="locationsState.tablePage=${page-1};renderTableView(locationsState._filteredCache)">&laquo; Anterior</button>
+                <button class="btn btn-secondary" style="padding:.3rem .7rem;font-size:.8rem;" ${page === 0 ? 'disabled' : ''}
+                    onclick="locationsState.tablePage=${page - 1};renderTableView(locationsState._filteredCache)">&laquo; Anterior</button>
                 <span style="font-size:.82rem;color:var(--text-secondary);">
-                    Pág <strong>${page+1}</strong> de ${totalPages} &bull; ${data.length.toLocaleString('pt-BR')} endereços
+                    Pág <strong>${page + 1}</strong> de ${totalPages} &bull; ${data.length.toLocaleString('pt-BR')} endereços
                 </span>
-                <button class="btn btn-secondary" style="padding:.3rem .7rem;font-size:.8rem;" ${ page>=totalPages-1?'disabled':'' }
-                    onclick="locationsState.tablePage=${page+1};renderTableView(locationsState._filteredCache)">Próxima &raquo;</button>`;
+                <button class="btn btn-secondary" style="padding:.3rem .7rem;font-size:.8rem;" ${page >= totalPages - 1 ? 'disabled' : ''}
+                    onclick="locationsState.tablePage=${page + 1};renderTableView(locationsState._filteredCache)">Próxima &raquo;</button>`;
         } else {
             paginationEl.innerHTML = `<span style="font-size:.82rem;color:var(--text-secondary);">${data.length.toLocaleString('pt-BR')} endereços</span>`;
         }
@@ -1736,45 +1733,45 @@ window.deleteLocation = function (id) {
 // IMPORTAR EXCEL — SheetJS
 // =============================================================================
 
-let _xlsRows   = [];   // raw rows parsed from file
-let _xlsCols   = [];   // column headers
+let _xlsRows = [];   // raw rows parsed from file
+let _xlsCols = [];   // column headers
 
 const _XLS_FIELD_LABELS = {
     deposito: 'Depósito',
-    area:     'Área',
-    rua:      'Rua',
-    predio:   'Prédio',
-    nivel:    'Apartamento',
-    posicao:  'Apto / Posição',
+    area: 'Área',
+    rua: 'Rua',
+    predio: 'Prédio',
+    nivel: 'Apartamento',
+    posicao: 'Apto / Posição',
     endereco: 'Endereço Completo',
-    tipo:     'Tipo',
+    tipo: 'Tipo',
     equipamento: 'Equipamento',
     operacao: 'Operação',
     produto_vinculado: 'Produto Vinculado',
     capacidade: 'Capacidade',
-    status:   'Status',
+    status: 'Status',
 };
 
 const _XLS_SYNONYMS = {
     deposito: ['deposito', 'depósito', 'warehouse', 'armazém', 'filial'],
-    area:     ['area', 'área', 'zona', 'zone', 'setor'],
-    rua:      ['rua','corredor','aisle','street'],
-    predio:   ['prédio','predio','coluna','bay','bloco','blk','column'],
-    nivel:    ['nível','nivel','level','andar','altura','floor'],
-    posicao:  ['posição','posicao','pos','position','apart','apto','apartamento'],
-    endereco: ['endereço','endereco','address','id','end','código','codigo'],
-    tipo:     ['tipo','type','categoria','category'],
+    area: ['area', 'área', 'zona', 'zone', 'setor'],
+    rua: ['rua', 'corredor', 'aisle', 'street'],
+    predio: ['prédio', 'predio', 'coluna', 'bay', 'bloco', 'blk', 'column'],
+    nivel: ['nível', 'nivel', 'level', 'andar', 'altura', 'floor'],
+    posicao: ['posição', 'posicao', 'pos', 'position', 'apart', 'apto', 'apartamento'],
+    endereco: ['endereço', 'endereco', 'address', 'id', 'end', 'código', 'codigo'],
+    tipo: ['tipo', 'type', 'categoria', 'category'],
     equipamento: ['equipamento', 'equip', 'empilhadeira', 'resource', 'maquina'],
     operacao: ['operação', 'operacao', 'operation', 'fluxo', 'atividade'],
     produto_vinculado: ['produto', 'produto vinculado', 'item', 'sku', 'material', 'codigo de barras'],
     capacidade: ['capacidade', 'capacity', 'peso maximo', 'kg', 'volume', 'peso'],
-    status:   ['status','situação','situacao','state'],
+    status: ['status', 'situação', 'situacao', 'state'],
 };
 
 function _xlsAutoDetect(headers) {
     const map = {};
     headers.forEach(h => {
-        const hn = h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+        const hn = h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
         for (const [field, synonyms] of Object.entries(_XLS_SYNONYMS)) {
             if (!map[field] && synonyms.some(s => hn.includes(s))) {
                 map[field] = h;
@@ -1810,10 +1807,10 @@ function _showToast(msg, type) {
         document.body.appendChild(toast);
     }
     const colors = {
-        success: { bg:'#10b981', icon:'check_circle' },
-        info:    { bg:'#3b82f6', icon:'info' },
-        warn:    { bg:'#f59e0b', icon:'warning' },
-        error:   { bg:'#ef4444', icon:'error' }
+        success: { bg: '#10b981', icon: 'check_circle' },
+        info: { bg: '#3b82f6', icon: 'info' },
+        warn: { bg: '#f59e0b', icon: 'warning' },
+        error: { bg: '#ef4444', icon: 'error' }
     };
     const c = colors[type] || colors.info;
     toast.style.background = c.bg;
@@ -1822,18 +1819,18 @@ function _showToast(msg, type) {
     // Slide in
     requestAnimationFrame(() => {
         toast.style.transform = 'translateY(0)';
-        toast.style.opacity   = '1';
+        toast.style.opacity = '1';
     });
     // Slide out after 3s
     clearTimeout(toast._timer);
     toast._timer = setTimeout(() => {
         toast.style.transform = 'translateY(-80px)';
-        toast.style.opacity   = '0';
+        toast.style.opacity = '0';
     }, 3000);
 }
 window._showToast = _showToast;
 
-window.openXlsImport = function(triggerBtn) {
+window.openXlsImport = function (triggerBtn) {
     // Ensure SheetJS is loaded
     if (!window.XLSX && !document.querySelector('script[data-sheetjs]')) {
         const sc = document.createElement('script');
@@ -1873,53 +1870,53 @@ window.openXlsImport = function(triggerBtn) {
         wrapper.style.cssText = 'display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.85);z-index:9999;align-items:center;justify-content:center;';
         wrapper.innerHTML = [
             '<div class="card" style="width:100%;max-width:780px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.9);">',
-              '<div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">',
-                '<h3 style="display:flex;align-items:center;gap:.5rem;"><span class="material-icons-round" style="color:#10b981;">table_view</span>Importar Endere\u00e7os do Excel</h3>',
-                '<span class="material-icons-round" style="cursor:pointer;color:var(--text-secondary);" onclick="closeXlsImport()">close</span>',
-              '</div>',
-              '<div style="overflow-y:auto;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;">',
-                '<div id="xls-step1">',
-                  '<div style="font-size:.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem;">Passo 1 \u2014 Selecione o arquivo</div>',
-                  '<div id="xls-drop" onclick="document.getElementById(\'xls-file-input\').click()" style="border:2px dashed var(--border-color);border-radius:12px;padding:2.5rem;text-align:center;cursor:pointer;transition:all .2s;color:var(--text-secondary);" ondragover="event.preventDefault();this.style.borderColor=\'#10b981\';this.style.background=\'rgba(16,185,129,.06)\';" ondragleave="this.style.borderColor=\'\';this.style.background=\'\';" ondrop="xlsDrop(event)">',
-                    '<span class="material-icons-round" style="font-size:3rem;display:block;margin-bottom:.5rem;color:#10b981;opacity:.7;">upload_file</span>',
-                    '<div style="font-size:.9rem;font-weight:600;">Arraste o arquivo aqui ou clique para selecionar</div>',
-                    '<div style="font-size:.75rem;margin-top:.35rem;opacity:.6;">.xlsx &middot; .xls &middot; .csv</div>',
-                    '<input id="xls-file-input" type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="xlsLoadFile(this.files[0])">',
-                  '</div>',
-                  '<div style="font-size:.78rem;color:var(--text-secondary);margin-top:.75rem;background:rgba(16,185,129,.06);border-left:3px solid #10b981;padding:.65rem .85rem;border-radius:6px;">',
-                    '<strong>Colunas esperadas:</strong> <code>DEPOSITO</code>, <code>AREA</code>, <code>RUA</code>, <code>PREDIO</code>, <code>NIVEL</code>, <code>APTO</code>, <code>ENDERE\u00c7O</code>, <code>TIPO</code>, <code>EQUIPAMENTO</code>, <code>OPERA\u00c7\u00c3O</code>, <code>PRODUTO VINCULADO</code>, <code>CAPACIDADE</code>. Status calculado automaticamente pelo produto vinculado.',
-                  '</div>',
-                '</div>',
-                '<div id="xls-step2" style="display:none;">',
-                  '<div style="font-size:.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem;">Passo 2 \u2014 Mapeamento de Colunas</div>',
-                  '<div id="xls-mapping" style="display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem;margin-bottom:1rem;"></div>',
-                  '<div style="font-size:.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem;">Preview (primeiras 8 linhas)</div>',
-                  '<div id="xls-preview" style="overflow-x:auto;border:1px solid var(--border-color);border-radius:8px;max-height:240px;overflow-y:auto;"></div>',
-                  '<div id="xls-summary" style="margin-top:.75rem;font-size:.82rem;"></div>',
-                '</div>',
-              '</div>',
-              '<div style="padding:1rem 1.5rem;border-top:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">',
-                '<button class="btn btn-secondary" onclick="closeXlsImport()">Cancelar</button>',
-                '<button id="xls-btn-import" class="btn btn-primary" style="display:none;" onclick="xlsConfirmImport()">',
-                  '<span class="material-icons-round" style="font-size:1rem;">download_done</span> Importar Endere\u00e7os',
-                '</button>',
-              '</div>',
+            '<div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">',
+            '<h3 style="display:flex;align-items:center;gap:.5rem;"><span class="material-icons-round" style="color:#10b981;">table_view</span>Importar Endere\u00e7os do Excel</h3>',
+            '<span class="material-icons-round" style="cursor:pointer;color:var(--text-secondary);" onclick="closeXlsImport()">close</span>',
+            '</div>',
+            '<div style="overflow-y:auto;padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem;">',
+            '<div id="xls-step1">',
+            '<div style="font-size:.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem;">Passo 1 \u2014 Selecione o arquivo</div>',
+            '<div id="xls-drop" onclick="document.getElementById(\'xls-file-input\').click()" style="border:2px dashed var(--border-color);border-radius:12px;padding:2.5rem;text-align:center;cursor:pointer;transition:all .2s;color:var(--text-secondary);" ondragover="event.preventDefault();this.style.borderColor=\'#10b981\';this.style.background=\'rgba(16,185,129,.06)\';" ondragleave="this.style.borderColor=\'\';this.style.background=\'\';" ondrop="xlsDrop(event)">',
+            '<span class="material-icons-round" style="font-size:3rem;display:block;margin-bottom:.5rem;color:#10b981;opacity:.7;">upload_file</span>',
+            '<div style="font-size:.9rem;font-weight:600;">Arraste o arquivo aqui ou clique para selecionar</div>',
+            '<div style="font-size:.75rem;margin-top:.35rem;opacity:.6;">.xlsx &middot; .xls &middot; .csv</div>',
+            '<input id="xls-file-input" type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="xlsLoadFile(this.files[0])">',
+            '</div>',
+            '<div style="font-size:.78rem;color:var(--text-secondary);margin-top:.75rem;background:rgba(16,185,129,.06);border-left:3px solid #10b981;padding:.65rem .85rem;border-radius:6px;">',
+            '<strong>Colunas esperadas:</strong> <code>DEPOSITO</code>, <code>AREA</code>, <code>RUA</code>, <code>PREDIO</code>, <code>NIVEL</code>, <code>APTO</code>, <code>ENDERE\u00c7O</code>, <code>TIPO</code>, <code>EQUIPAMENTO</code>, <code>OPERA\u00c7\u00c3O</code>, <code>PRODUTO VINCULADO</code>, <code>CAPACIDADE</code>. Status calculado automaticamente pelo produto vinculado.',
+            '</div>',
+            '</div>',
+            '<div id="xls-step2" style="display:none;">',
+            '<div style="font-size:.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.75rem;">Passo 2 \u2014 Mapeamento de Colunas</div>',
+            '<div id="xls-mapping" style="display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem;margin-bottom:1rem;"></div>',
+            '<div style="font-size:.8rem;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem;">Preview (primeiras 8 linhas)</div>',
+            '<div id="xls-preview" style="overflow-x:auto;border:1px solid var(--border-color);border-radius:8px;max-height:240px;overflow-y:auto;"></div>',
+            '<div id="xls-summary" style="margin-top:.75rem;font-size:.82rem;"></div>',
+            '</div>',
+            '</div>',
+            '<div style="padding:1rem 1.5rem;border-top:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;">',
+            '<button class="btn btn-secondary" onclick="closeXlsImport()">Cancelar</button>',
+            '<button id="xls-btn-import" class="btn btn-primary" style="display:none;" onclick="xlsConfirmImport()">',
+            '<span class="material-icons-round" style="font-size:1rem;">download_done</span> Importar Endere\u00e7os',
+            '</button>',
+            '</div>',
             '</div>'
         ].join('');
         document.body.appendChild(wrapper);
     }
 
     // Reset state
-    const step2  = document.getElementById('xls-step2');
+    const step2 = document.getElementById('xls-step2');
     const btnImp = document.getElementById('xls-btn-import');
-    const drop   = document.getElementById('xls-drop');
-    if (step2)  step2.style.display  = 'none';
+    const drop = document.getElementById('xls-drop');
+    if (step2) step2.style.display = 'none';
     if (btnImp) btnImp.style.display = 'none';
 
     // Restore drop zone to original state
     if (drop) {
         drop.style.borderColor = '';
-        drop.style.background  = '';
+        drop.style.background = '';
         drop.innerHTML = [
             '<span class="material-icons-round" style="font-size:3rem;display:block;margin-bottom:.5rem;color:#10b981;opacity:.7;">upload_file</span>',
             '<div style="font-size:.9rem;font-weight:600;">Arraste o arquivo aqui ou clique para selecionar</div>',
@@ -1931,12 +1928,12 @@ window.openXlsImport = function(triggerBtn) {
     document.getElementById('modalXlsImport').style.display = 'flex';
 };
 
-window.closeXlsImport = function() {
+window.closeXlsImport = function () {
     const modal = document.getElementById('modalXlsImport');
     if (modal) modal.style.display = 'none';
 };
 
-window.xlsDrop = function(e) {
+window.xlsDrop = function (e) {
     e.preventDefault();
     const drop = document.getElementById('xls-drop');
     if (drop) { drop.style.borderColor = ''; drop.style.background = ''; }
@@ -1944,7 +1941,7 @@ window.xlsDrop = function(e) {
     if (file) xlsLoadFile(file);
 };
 
-window.xlsLoadFile = function(file) {
+window.xlsLoadFile = function (file) {
     if (!file) return;
 
     const drop = document.getElementById('xls-drop');
@@ -1984,7 +1981,7 @@ window.xlsLoadFile = function(file) {
                 _xlsCols = Object.keys(data[0]);
                 _xlsRenderMapping(_xlsAutoDetect(_xlsCols));
 
-            } catch(err) {
+            } catch (err) {
                 if (drop) drop.innerHTML = `<span class="material-icons-round" style="font-size:2rem;color:#ef4444;">error</span><div style="color:#ef4444;font-weight:600;">Erro: ${err.message}</div>`;
                 console.error('xlsLoadFile error:', err);
             }
@@ -2039,7 +2036,7 @@ function _xlsRenderMapping(autoMap) {
     _xlsUpdatePreview();
 }
 
-window._xlsUpdatePreview = function() {
+window._xlsUpdatePreview = function () {
     const rows = _xlsRows.slice(0, 8);
     const parsed = rows.map(_xlsParseRow).filter(Boolean);
 
@@ -2064,9 +2061,9 @@ window._xlsUpdatePreview = function() {
     <table style="width:100%;border-collapse:collapse;font-size:.78rem;">
         <thead>
             <tr style="background:var(--bg-dark);position:sticky;top:0;">
-                ${['Endereço','Depósito','Área','Rua','Prédio','Nível','Apto','Status','Tipo','Equipamento','Operação','Produto V.','Capacidade'].map(h=>
-                    `<th style="padding:.4rem .6rem;text-align:left;border-bottom:1px solid var(--border-color);color:var(--text-secondary);white-space:nowrap;">${h}</th>`
-                ).join('')}
+                ${['Endereço', 'Depósito', 'Área', 'Rua', 'Prédio', 'Nível', 'Apto', 'Status', 'Tipo', 'Equipamento', 'Operação', 'Produto V.', 'Capacidade'].map(h =>
+        `<th style="padding:.4rem .6rem;text-align:left;border-bottom:1px solid var(--border-color);color:var(--text-secondary);white-space:nowrap;">${h}</th>`
+    ).join('')}
             </tr>
         </thead>
         <tbody>
@@ -2080,8 +2077,8 @@ window._xlsUpdatePreview = function() {
                 <td style="padding:.35rem .6rem;">${r.nivel}</td>
                 <td style="padding:.35rem .6rem;">${r.posicao}</td>
                 <td style="padding:.35rem .6rem;">
-                    <span style="background:${{LIVRE:'#10b98122',OCUPADO:'#3b82f622',BLOQUEADO:'#f59e0b22'}[r.status]||'#94a3b822'};
-                        color:${{LIVRE:'#10b981',OCUPADO:'#3b82f6',BLOQUEADO:'#f59e0b'}[r.status]||'#94a3b8'};
+                    <span style="background:${{ LIVRE: '#10b98122', OCUPADO: '#3b82f622', BLOQUEADO: '#f59e0b22' }[r.status] || '#94a3b822'};
+                        color:${{ LIVRE: '#10b981', OCUPADO: '#3b82f6', BLOQUEADO: '#f59e0b' }[r.status] || '#94a3b8'};
                         border-radius:4px;padding:.1rem .4rem;font-size:.7rem;font-weight:600;">${r.status}</span>
                 </td>
                 <td style="padding:.35rem .6rem;">${r.tipo}</td>
@@ -2168,15 +2165,15 @@ function _xlsParseRow(row) {
         if (endId) {
             const parts = endId.split('-');
             if (parts.length >= 3) {
-                rua    = parts[0];
+                rua = parts[0];
                 predio = parts[1];
                 const rest = parts.slice(2).join('');
                 // rest like "101" = nivel=1, posicao=01 or "0101" = nivel=01, posicao=01
                 if (rest.length <= 3) {
-                    nivel   = rest.slice(0, 1);
+                    nivel = rest.slice(0, 1);
                     posicao = rest.slice(1).padStart(2, '0');
                 } else {
-                    nivel   = rest.slice(0, 2);
+                    nivel = rest.slice(0, 2);
                     posicao = rest.slice(2).padStart(2, '0');
                 }
             }
@@ -2219,15 +2216,15 @@ function _xlsParseRow(row) {
         status = 'LIVRE';
     }
 
-    return { 
-        id, 
+    return {
+        id,
         rua: ruaN, predio: predioN, nivel: nivelN, posicao: posicaoN, apto,
-        status, tipo, deposito, area, equipamento, 
-        operacao, produto_vinculado, capacidade 
+        status, tipo, deposito, area, equipamento,
+        operacao, produto_vinculado, capacidade
     };
 }
 
-window.xlsConfirmImport = function() {
+window.xlsConfirmImport = function () {
     const parsed = _xlsRows.map(_xlsParseRow).filter(Boolean);
     if (parsed.length === 0) {
         _showToast('Nenhum dado válido para importar.', 'warn');
@@ -2260,7 +2257,7 @@ window.xlsConfirmImport = function() {
             parsed.forEach(r => {
                 if (existingMap.has(r.id)) {
                     const loc = existingMap.get(r.id);
-                    const fields = ['tipo','status','deposito','area','equipamento','operacao','produto_vinculado','capacidade'];
+                    const fields = ['tipo', 'status', 'deposito', 'area', 'equipamento', 'operacao', 'produto_vinculado', 'capacidade'];
                     let changed = false;
                     fields.forEach(f => {
                         if (r[f] !== undefined && r[f] !== '' && loc[f] !== r[f]) {
@@ -2295,7 +2292,7 @@ window.xlsConfirmImport = function() {
             try {
                 const key = 'wms_mock_data' + (window.getBranchSuffix ? window.getBranchSuffix() : (window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '')));
                 localStorage.removeItem(key);
-            } catch(e) { /* ignora */ }
+            } catch (e) { /* ignora */ }
 
             // ── 4. Toast de conclusão ─────────────────────────────────────────
             _showToast(
@@ -2316,7 +2313,7 @@ window.xlsConfirmImport = function() {
             window._wms3dNeedsReload = true;
 
 
-        } catch(e) {
+        } catch (e) {
             console.error('[Import] Erro:', e);
             _showToast('Erro: ' + e.message, 'error');
             if (btn) {
@@ -2330,9 +2327,9 @@ window.xlsConfirmImport = function() {
     }, 60);
 };
 
-window.zerarBaseWMS = async function() {
+window.zerarBaseWMS = async function () {
     if (!confirm("ATENÇÃO: Isso vai APAGAR TODOS os endereços do WMS definitivamente! Deseja continuar?")) return;
-    
+
     document.body.style.cursor = 'wait';
     try {
         const apagados = await window.WmsStore.excluirTodosEnderecos();
@@ -2340,7 +2337,7 @@ window.zerarBaseWMS = async function() {
         localStorage.removeItem('wms_mock_data' + suf);
         alert(`Base limpa com sucesso! ${apagados} endereços removidos.`);
         window.location.reload();
-    } catch(e) {
+    } catch (e) {
         console.error(e);
         alert("Erro ao limpar base: " + e.message);
     } finally {

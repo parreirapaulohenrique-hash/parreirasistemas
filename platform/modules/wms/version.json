@@ -1,6 +1,6 @@
 {
-  "version": "2.12.10",
+  "version": "2.12.11",
   "date": "2026-12-10",
-  "build": "20261210-1455",
-  "last_change": "WmsStore: evita duplicação em wms_inventario_logs por endereço + SKU ao reenviar para nuvem"
+  "build": "20261210-1830",
+  "last_change": "Endereçamento (locations.js): remove coluna Nível, corrige colunas customizadas undefined e destrincha Rua/Prédio/Apartamento do endereço"
 }
