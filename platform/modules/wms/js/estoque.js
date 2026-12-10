@@ -400,7 +400,7 @@ window.filterEstoque = function () {
             <tr>
                 <td style="font-weight:600; font-family:monospace;">${p.sku}</td>
                 <td>${p.desc}</td>
-                <td style="font-family:monospace; font-size:0.8rem;${semEnd ? ' color:#3b82f6; font-weight:600;' : ''}">${p.endereco}</td>
+                <td style="font-family:monospace; font-size:0.8rem; white-space:nowrap;${semEnd ? ' color:#3b82f6; font-weight:600;' : ''}">${p.endereco}</td>
                 <td style="text-align:right; font-weight:600;">${Number(p.saldo || 0).toLocaleString('pt-BR')}</td>
                 <td style="text-align:right; font-size:0.8rem; color:var(--text-secondary);">${p.saldoErp == null ? '-' : Number(p.saldoErp).toLocaleString('pt-BR')}</td>
                 <td style="text-align:right; font-size:0.8rem; font-weight:700; color:${p.diferencaErp == null ? 'var(--text-secondary)' : p.diferencaErp === 0 ? '#10b981' : p.diferencaErp > 0 ? '#f59e0b' : '#ef4444'};">
@@ -569,7 +569,7 @@ window.filterEnderecos = function () {
         const statusBg = e.status === 'LIVRE' ? 'rgba(16,185,129,0.12)' : e.status === 'OCUPADO' ? 'rgba(59,130,246,0.12)' : 'rgba(239,68,68,0.12)';
         return `
             <tr>
-                <td style="font-weight:600; font-family:monospace;">${e.id}</td>
+                <td style="font-weight:600; font-family:monospace; white-space:nowrap;">${e.id}</td>
                 <td>${e.rua !== '-' ? 'Rua ' + e.rua : '-'}</td>
                 <td>${e.predio !== '-' ? 'Prédio ' + e.predio : '-'}</td>
                 <td>${e.apartamento !== '-' ? 'Apto ' + e.apartamento : '-'}</td>

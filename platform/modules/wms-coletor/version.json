@@ -1,5 +1,5 @@
 {
-  "version": "3.23.32",
-  "build": 183,
-  "last_change": "2026-12-10: Deduplica histórico de inventário no Coletor ao renderizar e ao usar Enviar p/ Nuvem"
+  "version": "3.23.33",
+  "build": 184,
+  "last_change": "2026-12-10: Ajusta placeholder e flex do campo Endereço no Inventário para não cortar texto"
 }

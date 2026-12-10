@@ -1622,7 +1622,7 @@ function renderTableView(data) {
         const tr = document.createElement('tr');
         tr.style.borderBottom = '1px solid var(--border-color)';
         tr.innerHTML = `
-            <td style="padding:0.5rem 0.6rem;font-weight:600;">${loc.id}</td>
+            <td style="padding:0.5rem 0.6rem;font-weight:600;white-space:nowrap;">${loc.id}</td>
             <td style="padding:0.5rem;text-align:center;">${ruaVal}</td>
             <td style="padding:0.5rem;text-align:center;">${predioVal}</td>
             <td style="padding:0.5rem;text-align:center;">${aptoVal}</td>
@@ -2066,7 +2066,7 @@ window._xlsUpdatePreview = function () {
         <tbody>
             ${parsed.map(r => `
             <tr style="border-bottom:1px solid var(--border-color)44;">
-                <td style="padding:.35rem .6rem;font-family:monospace;font-weight:700;color:#818cf8;">${r.id}</td>
+                <td style="padding:.35rem .6rem;font-family:monospace;font-weight:700;color:#818cf8;white-space:nowrap;">${r.id}</td>
                 <td style="padding:.35rem .6rem;">${r.deposito}</td>
                 <td style="padding:.35rem .6rem;">${r.area}</td>
                 <td style="padding:.35rem .6rem;">${r.rua}</td>

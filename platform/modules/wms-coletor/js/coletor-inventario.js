@@ -112,8 +112,8 @@ window.ColetorInventario = (function () {
                     </button>
                     <div style="display:flex;gap:.5rem;">
                         <input id="inv-endereco-inp" type="text" class="m-input" 
-                            placeholder="Ou digite o endereço (Ex: P.OA.1.2)..." 
-                            style="font-family:monospace;font-weight:700;font-size:.85rem;text-transform:uppercase;"
+                            placeholder="Digite o endereço..." 
+                            style="flex:1;min-width:0;font-family:monospace;font-weight:700;font-size:.85rem;text-transform:uppercase;"
                             onkeydown="if(event.key==='Enter') window.ColetorInventario.selecionarEnderecoManual()">
                         <button class="m-btn m-btn-secondary" onclick="window.ColetorInventario.selecionarEnderecoManual()"
                             style="padding:0 .85rem;white-space:nowrap;font-size:.8rem;font-weight:700;">

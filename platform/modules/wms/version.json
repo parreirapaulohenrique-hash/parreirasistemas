@@ -1,6 +1,6 @@
 {
-  "version": "2.12.12",
+  "version": "2.12.13",
   "date": "2026-12-10",
-  "build": "20261210-1842",
-  "last_change": "Endereçamento (locations.js): remove colunas Depósito, Área, Equipamento, Operação e Produto V. da tabela"
+  "build": "20261210-1846",
+  "last_change": "Endereçamento e Estoque: aplica white-space:nowrap na coluna Endereço para não quebrar linha"
 }
