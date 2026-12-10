@@ -463,7 +463,7 @@ body {
 
 /* ===== PADRÃO DE FILTROS LIVRES + ORDENAÇÃO POR COLUNA + CABEÇALHO FIXO ===== */
 .wms-grid-scroll-wrap {
-    max-height: calc(100vh - 220px);
+    max-height: calc(100vh - 200px);
     overflow: auto;
     position: relative;
 }

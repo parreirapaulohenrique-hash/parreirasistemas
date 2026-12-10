@@ -1,6 +1,6 @@
 {
-  "version": "2.12.15",
+  "version": "2.12.16",
   "date": "2026-12-10",
-  "build": "20261210-1910",
-  "last_change": "Importação Excel de Endereços: remove Nível/Depósito/Área/Equipamento/Operação e concatena RUA+PREDIO+APARTAMENTO+FILIAL preservando letras e pontos (ex: 1.1A1.1.RED)"
+  "build": "20261210-1922",
+  "last_change": "Endereçamento e Grids WMS: expande altura útil da grid para aproveitar toda a tela (calc(100vh - 255px))"
 }

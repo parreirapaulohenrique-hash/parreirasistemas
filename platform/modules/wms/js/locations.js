@@ -810,13 +810,13 @@ window.loadLocationsView = async function () {
                         padding: 0.75rem; 
                         background: var(--bg-dark); 
                         border-radius: 8px;
-                        max-height: 55vh;
+                        max-height: calc(100vh - 255px);
                         overflow-y: auto;
                     "></div>
 
                     <!-- Table View (hidden by default) -->
                     <div id="locationsTable" style="display:none; border:1px solid var(--border-color); border-radius:8px;">
-                        <div style="max-height:50vh; overflow:auto;">
+                        <div style="max-height:calc(100vh - 255px); overflow:auto;">
                         <table style="width:100%; border-collapse:collapse; font-size:0.8rem;">
                             <thead id="locationsTableHead" style="position:sticky; top:0; background:var(--bg-card); z-index:1;">
                                 <tr>
