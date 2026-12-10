@@ -1,6 +1,6 @@
 {
-  "version": "2.12.13",
+  "version": "2.12.14",
   "date": "2026-12-10",
-  "build": "20261210-1846",
-  "last_change": "Endereçamento e Estoque: aplica white-space:nowrap na coluna Endereço para não quebrar linha"
+  "build": "20261210-1855",
+  "last_change": "Menu Cadastros: reordena para Endereços (1º), Produtos (2º) e Gerais ao final"
 }
