@@ -601,12 +601,12 @@ window.ColetorInventario = (function () {
                     </div>
                     <div style="max-height:130px;overflow-y:auto;display:flex;flex-wrap:wrap;gap:.3rem;">
                         ${ends.slice(0, 40).map(e => {
-                            const ok = e.status !== 'PENDENTE' || contadosSet.has(String(e.endereco || '').toUpperCase());
-                            return `<span onclick="document.getElementById('inv-endereco-inp').value='${e.endereco}';window.ColetorInventario.selecionarEnderecoManual();"
+                const ok = e.status !== 'PENDENTE' || contadosSet.has(String(e.endereco || '').toUpperCase());
+                return `<span onclick="document.getElementById('inv-endereco-inp').value='${e.endereco}';window.ColetorInventario.selecionarEnderecoManual();"
                                 style="font-family:monospace;font-size:.7rem;padding:3px 7px;border-radius:5px;cursor:pointer;border:1px solid ${ok ? 'rgba(16,185,129,.4)' : 'rgba(148,163,184,.25)'};background:${ok ? 'rgba(16,185,129,.15)' : 'rgba(255,255,255,.04)'};color:${ok ? '#10b981' : 'var(--text-primary)'};">
                                 ${ok ? '✓ ' : ''}${e.endereco}
                             </span>`;
-                        }).join('')}
+            }).join('')}
                         ${ends.length > 40 ? `<span style="font-size:.7rem;color:var(--text-secondary);">+${ends.length - 40} endereços...</span>` : ''}
                     </div>
                 </div>
@@ -648,8 +648,8 @@ window.ColetorInventario = (function () {
                 </div>
                 <div style="display:flex;flex-direction:column;gap:.35rem;max-height:160px;overflow-y:auto;margin-bottom:.75rem;">
                     ${lote.map((reg, idx) => {
-                        const resumo = (reg.itens || []).map(i => `${i.sku} (${i.quantidade}un)`).join(', ');
-                        return `
+            const resumo = (reg.itens || []).map(i => `${i.sku} (${i.quantidade}un)`).join(', ');
+            return `
                             <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(15,23,42,.6);padding:.4rem .6rem;border-radius:6px;gap:.4rem;">
                                 <div style="min-width:0;">
                                     <div style="font-family:monospace;font-weight:700;font-size:.78rem;color:white;">📍 ${reg.endereco}</div>
@@ -660,7 +660,7 @@ window.ColetorInventario = (function () {
                                 </button>
                             </div>
                         `;
-                    }).join('')}
+        }).join('')}
                 </div>
                 <button class="m-btn m-btn-success" onclick="window.ColetorInventario.finalizarInventarioCompleto()"
                     style="width:100%;font-weight:800;font-size:.88rem;padding:.75rem;display:flex;align-items:center;justify-content:center;gap:.4rem;">
@@ -754,8 +754,21 @@ window.ColetorInventario = (function () {
     function _renderHistoricoRecente() {
         try {
             const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
-            const logs = JSON.parse(localStorage.getItem('wms_inventario_logs' + suf) || '[]');
-            if (!logs.length) return '';
+            const rawLogs = JSON.parse(localStorage.getItem('wms_inventario_logs' + suf) || '[]');
+            if (!rawLogs.length) return '';
+            // Deduplica por endereço + SKU mantendo o mais recente
+            const seen = new Set();
+            const logs = [];
+            for (const l of rawLogs) {
+                const k = `${String(l.endereco || '').toUpperCase()}|${String(l.sku || '')}`;
+                if (!seen.has(k)) {
+                    seen.add(k);
+                    logs.push(l);
+                }
+            }
+            if (logs.length !== rawLogs.length) {
+                try { localStorage.setItem('wms_inventario_logs' + suf, JSON.stringify(logs)); } catch (_) { }
+            }
             const recentes = logs.slice(0, 6);
             return `
                 <div class="m-card" style="margin-top:.75rem;border-left:3px solid #f59e0b;">
@@ -828,8 +841,15 @@ window.ColetorInventario = (function () {
 
     async function sincronizarNuvem() {
         const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
-        const logs = JSON.parse(localStorage.getItem('wms_inventario_logs' + suf) || '[]');
-        if (!logs.length) { showToast('Nenhum lançamento local para enviar.', 'info'); return; }
+        const rawLogs = JSON.parse(localStorage.getItem('wms_inventario_logs' + suf) || '[]');
+        if (!rawLogs.length) { showToast('Nenhum lançamento local para enviar.', 'info'); return; }
+        const seen = new Set();
+        const logs = rawLogs.filter(l => {
+            const k = `${String(l.endereco || '').toUpperCase()}|${String(l.sku || '')}`;
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+        });
         let ok = 0;
         let erro = '';
         for (const l of logs) {
@@ -845,6 +865,7 @@ window.ColetorInventario = (function () {
         } else {
             showToast(`⚠ Falha ao sincronizar: ${erro || 'sem conexão'}`, 'warning');
         }
+        render();
     }
 
     return {

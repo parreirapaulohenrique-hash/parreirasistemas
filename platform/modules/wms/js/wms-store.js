@@ -584,10 +584,11 @@ window.WmsStore = (function () {
             localStorage.setItem('wms_estoque' + suf, JSON.stringify(estoque));
         } catch (_) { }
 
-        // 4. Grava registro no histórico de inventário (localStorage)
+        // 4. Grava registro no histórico de inventário (localStorage) sem duplicar mesmo endereço + SKU
         try {
             const histKey = 'wms_inventario_logs' + suf;
-            const logs = JSON.parse(localStorage.getItem(histKey) || '[]');
+            let logs = JSON.parse(localStorage.getItem(histKey) || '[]');
+            logs = logs.filter(l => !((l.endereco || '').toUpperCase() === endNorm && String(l.sku || '') === sku));
             logs.unshift({
                 data: new Date().toISOString(),
                 endereco: endNorm,

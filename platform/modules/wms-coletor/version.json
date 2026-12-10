@@ -1,5 +1,5 @@
 {
-  "version": "3.23.31",
-  "build": 182,
-  "last_change": "2026-12-08: Botão Confirmar centralizado abaixo, bloqueio estrito sem vínculo de produto/endereço, Tarefas WMS e botão Finalizar Inventário"
+  "version": "3.23.32",
+  "build": 183,
+  "last_change": "2026-12-10: Deduplica histórico de inventário no Coletor ao renderizar e ao usar Enviar p/ Nuvem"
 }
