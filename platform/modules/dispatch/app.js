@@ -3205,36 +3205,52 @@ document.addEventListener('DOMContentLoaded', async () => {
             //     que têm TUCUMA (ou qualquer cidade) apenas como destino de redespacho.
             // ─────────────────────────────────────────────────────────────────────────
 
+            const normH = (s) => norm(s || '').replace(/\s*\([A-Z]{2}\)\s*$/, '').replace(/\s*-\s*/g, '-').replace(/\s+/g, ' ').trim();
+            const cityNormH   = normH(city);
+            const bairroNormH = normH(clientBairro);
+            const _isVal = (v) => v && String(v).trim() !== '' && String(v).trim() !== '-';
+
             let cityRules = [];
             let usedBairroFallback = false;
 
             // ── 1ª tentativa: BAIRRO ──────────────────────────────────────────────────
             if (clientBairro) {
-                const bairroRules = rules.filter(r => norm(r.cidade) === clientBairro);
+                const bairroRules = rules.filter(r => {
+                    if (normH(r.cidade) !== bairroNormH) return false;
+                    const rcRedesp = _isVal(r.cidadeRedespacho) ? normH(r.cidadeRedespacho) : '';
+                    if (rcRedesp && rcRedesp !== bairroNormH && rcRedesp !== cityNormH) return false;
+                    return true;
+                });
                 if (bairroRules.length > 0) {
                     cityRules = bairroRules;
                     usedBairroFallback = true;
                 }
             }
 
-            // ── v3.11.39: lógica de busca em 3 etapas ────────────────────────────────
+            // ── v3.11.39 / v3.25.14: lógica de busca em 3 etapas ─────────────────────
             // 1ª: BAIRRO          → r.cidade === bairroDoCliente (já feito acima)
-            // 2ª: CIDADE direta   → r.cidade === city
-            //     Prefere tabelas SEM redespacho (tabela direta da cidade).
-            //     Resolve TUCUMA: mostra só a tabela direta, não as 4 variantes VAN.
+            // 2ª: CIDADE direta   → r.cidade === city (excluindo regras de hub cuja cidadeRedespacho é outro destino)
+            //     Prefere tabelas específicas do bairro ou SEM redespacho (tabela direta da cidade).
+            //     Resolve TUCUMA e MARABA: não traz regras de hub de redespacho para outros municípios.
             // 3ª: cidadeRedespacho → r.cidadeRedespacho === city  [SEMPRE, aditivo]
             //     Adiciona transportadoras que servem esta cidade via redespacho de outro hub.
             //     Resolve DOM ELISEU: VIOPEX só tem r.cidade="MARABA" + r.cidadeRedespacho="DOM ELISEU".
-            //     Não reintroduz o bug do TUCUMA pois o problema lá era r.cidade=TUCUMA (5 rows),
-            //     não r.cidadeRedespacho=TUCUMA.
             // ─────────────────────────────────────────────────────────────────────────
 
             // ── 2ª tentativa: CIDADE direta (só executa se bairro não achou nada) ────
             if (cityRules.length === 0) {
-                const allCidadeRules = rules.filter(r => norm(r.cidade) === city);
+                const allCidadeRules = rules.filter(r => {
+                    if (normH(r.cidade) !== cityNormH) return false;
+                    // Se a regra tem cidadeRedespacho preenchida para OUTRO destino (hub -> outro município/bairro), não pertence a esta cidade
+                    const rcRedesp = _isVal(r.cidadeRedespacho) ? normH(r.cidadeRedespacho) : '';
+                    if (rcRedesp && rcRedesp !== cityNormH && (!bairroNormH || rcRedesp !== bairroNormH)) {
+                        return false;
+                    }
+                    return true;
+                });
 
                 if (allCidadeRules.length > 0) {
-                    // Prefere tabelas SEM redespacho por transportadora individual; usa com redespacho se não houver direta para aquela transportadora específica
+                    // Prefere tabelas específicas do bairro ou SEM redespacho por transportadora individual; usa com redespacho se não houver direta para aquela transportadora específica
                     const rulesByCarrier = {};
                     allCidadeRules.forEach(r => {
                         const c = r.transportadora;
@@ -3245,12 +3261,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const filteredRules = [];
                     Object.keys(rulesByCarrier).forEach(c => {
                         const carrierRules = rulesByCarrier[c];
+                        const bairroSpecific = bairroNormH
+                            ? carrierRules.filter(r => _isVal(r.cidadeRedespacho) && normH(r.cidadeRedespacho) === bairroNormH)
+                            : [];
                         const semRedespacho = carrierRules.filter(r => {
-                            const temRedesp = r.redespacho && r.redespacho !== '-' && r.redespacho !== '';
-                            const temCidadeRedesp = r.cidadeRedespacho && r.cidadeRedespacho !== '-' && r.cidadeRedespacho !== '';
-                            return !temRedesp && !temCidadeRedesp;
+                            return !_isVal(r.redespacho) && !_isVal(r.cidadeRedespacho);
                         });
-                        if (semRedespacho.length > 0) {
+                        if (bairroSpecific.length > 0) {
+                            filteredRules.push(...bairroSpecific);
+                        } else if (semRedespacho.length > 0) {
                             filteredRules.push(...semRedespacho);
                         } else {
                             filteredRules.push(...carrierRules);
@@ -3265,12 +3284,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             // v3.16.9 FIX: também verifica r.cidadeRedespacho === bairro do cliente.
             //   Ex: cliente BRAGANÇA - VILA EMBORAIZINHO → encontra rota CASTANHAL→VILA EMBORAIZINHO.
             if (!usedBairroFallback) {
-                // Normaliza hifens com espaços ("IGARAPE - ACU" → "IGARAPE-ACU")
-                const normH = (s) => (s || '').replace(/\s*-\s*/g, '-').replace(/\s+/g, ' ').trim();
-                const cityNormH   = normH(city);
-                const bairroNormH = normH(clientBairro);
                 const redespRules = rules.filter(r => {
-                    const rCityNorm = normH(norm(r.cidadeRedespacho || ''));
+                    const rCityNorm = _isVal(r.cidadeRedespacho) ? normH(r.cidadeRedespacho) : '';
                     if (rCityNorm === '') return false;
                     // Bate com a cidade OU com o bairro do cliente (v3.16.9)
                     return rCityNorm === cityNormH || (bairroNormH && rCityNorm === bairroNormH);
@@ -3309,86 +3324,100 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
 
+            const _getCarrierCfg = (name) => {
+                if (!name) return { taxaFixa: 0, gris: 0, icms: 0, valorVolume: 0 };
+                if (carrierConfigs[name]) return carrierConfigs[name];
+                const up = String(name).trim().toUpperCase();
+                if (carrierConfigs[up]) return carrierConfigs[up];
+                const nName = norm(name);
+                const foundKey = Object.keys(carrierConfigs).find(k => norm(k) === nName);
+                return foundKey ? carrierConfigs[foundKey] : { taxaFixa: 0, gris: 0, icms: 0, valorVolume: 0 };
+            };
+            const _parseVal = (v) => {
+                if (typeof v === 'number') return isNaN(v) ? 0 : v;
+                if (v == null || v === '') return 0;
+                const n = parseFloat(String(v).replace(',', '.').trim());
+                return isNaN(n) ? 0 : n;
+            };
+
             const options = cityRules.map(rule => {
                 const carrier = rule.transportadora;
-                const config = carrierConfigs[carrier] || { taxaFixa: 0, gris: 0, icms: 0, valorVolume: 0 };
+                const config = _getCarrierCfg(carrier);
                 const isComplement = document.getElementById('inputIsComplement').value === 'sim';
                 const volume = parseInt(document.getElementById('inputVolume').value) || 1;
 
                 // 1. Base Freight (City rules)
-                let baseVal = nfValue * (rule.percentual / 100);
+                let baseVal = nfValue * (_parseVal(rule.percentual) / 100);
                 // Ignore minimum if it's a complement
-                if (!isComplement && baseVal < rule.minimo) baseVal = rule.minimo;
+                const rMinFrete = _parseVal(rule.minimo);
+                if (!isComplement && baseVal < rMinFrete) baseVal = rMinFrete;
 
                 // v3.18.0: TDA (fixo por entrega) + Taxa por Volume (multiplicada) — campos independentes
                 // Compat legado: regras antigas usam pedagio + taxaFixaPorVolume
-                const _taxaTDA    = (rule.taxaTDA    != null) ? (rule.taxaTDA    || 0)
-                                  : (rule.taxaFixaPorVolume ? 0 : (rule.pedagio || 0));
-                const _taxaVolume = (rule.taxaVolume != null) ? (rule.taxaVolume || 0)
-                                  : (rule.taxaFixaPorVolume ? (rule.pedagio || 0) : 0);
+                const _taxaTDA    = (rule.taxaTDA    != null) ? _parseVal(rule.taxaTDA)
+                                  : (rule.taxaFixaPorVolume ? 0 : _parseVal(rule.pedagio));
+                const _taxaVolume = (rule.taxaVolume != null) ? _parseVal(rule.taxaVolume)
+                                  : (rule.taxaFixaPorVolume ? _parseVal(rule.pedagio) : 0);
                 let tollVal = _taxaTDA + (_taxaVolume * volume);
 
                 // 2. Weight Excess
                 let excessCost = 0;
-                if (rule.limitePeso > 0 && weight > rule.limitePeso) {
-                    const excessKg = weight - rule.limitePeso;
-                    excessCost = excessKg * rule.valorExcedente;
+                const rLimitePeso = _parseVal(rule.limitePeso);
+                if (rLimitePeso > 0 && weight > rLimitePeso) {
+                    const excessKg = weight - rLimitePeso;
+                    excessCost = excessKg * _parseVal(rule.valorExcedente);
                 }
 
                 // 3. Volume Cost (all volumes)
                 let volumeCost = 0;
-                if (volume >= 1 && config.valorVolume > 0) {
-                    volumeCost = volume * config.valorVolume;
+                const cfgValorVol = _parseVal(config.valorVolume);
+                if (volume >= 1 && cfgValorVol > 0) {
+                    volumeCost = volume * cfgValorVol;
                 }
 
 
                 // 4. Adicionais (Global)
-                const grisVal = nfValue * (config.gris / 100);
+                const grisVal = nfValue * (_parseVal(config.gris) / 100);
 
                 // 4.1 Redispatch Cost
                 let redispatchCost = 0;
-                if (rule.redespacho) {
+                if (_isVal(rule.redespacho)) {
                     let shouldCharge = true;
                     // Check if conditional redispatch applies
-                    const rRedespCity = norm(rule.cidadeRedespacho || '');
+                    const rRedespCity = _isVal(rule.cidadeRedespacho) ? normH(rule.cidadeRedespacho) : '';
 
                     if (rRedespCity) {
                         // Conditional Charge: Only if client matches redispatch city/neighborhood
                         shouldCharge = false;
-                        const cityInput = document.getElementById('inputCity');
-                        const _rawTargetCity = (cityInput && cityInput.value.trim()) ? cityInput.value : (selectedClient ? (selectedClient.cidade || selectedClient.City || selectedClient.city) : '');
-                        const targetCity = norm(_rawTargetCity).replace(/\s*\([A-Z]{2}\)\s*$/, '').trim();
-
-
-                        if (rRedespCity === targetCity) shouldCharge = true;
+                        if (rRedespCity === cityNormH) shouldCharge = true;
+                        else if (bairroNormH && rRedespCity === bairroNormH) shouldCharge = true;
                         else if (selectedClient) {
-                            const n1 = norm(selectedClient.Neighborhood || selectedClient.neighborhood || '');
-                            const n2 = norm(selectedClient.Bairro || selectedClient.bairro || '');
+                            const n1 = normH(selectedClient.Neighborhood || selectedClient.neighborhood || '');
+                            const n2 = normH(selectedClient.Bairro || selectedClient.bairro || '');
                             if (n1 && rRedespCity === n1) shouldCharge = true;
                             if (n2 && rRedespCity === n2) shouldCharge = true;
                         }
-
                     }
-
 
                     if (shouldCharge) {
                         // 1. Ad Valorem (% Redispatch)
                         let rValPercent = 0;
-                        if (rule.percentualRedespacho > 0) {
-                            rValPercent = nfValue * (rule.percentualRedespacho / 100);
+                        const percRedesp = _parseVal(rule.percentualRedespacho);
+                        if (percRedesp > 0) {
+                            rValPercent = nfValue * (percRedesp / 100);
                         }
 
                         // 2. Weight/Volume (Carrier Config for Redispatch Carrier)
                         let rValVol = 0;
-                        const redespConfig = carrierConfigs[rule.redespacho] || {};
-
-                        if (redespConfig.valorVolume > 0 && volume >= 1) {
-                            rValVol = volume * redespConfig.valorVolume;
+                        const redespConfig = _getCarrierCfg(rule.redespacho);
+                        const redespValorVol = _parseVal(redespConfig.valorVolume);
+                        if (redespValorVol > 0 && volume >= 1) {
+                            rValVol = volume * redespValorVol;
                         }
 
                         // 3. Taxa por Volume / TDA da regra de redespacho (v3.21.26)
                         let isRedespVolumeCost = false;
-                        if ((_taxaVolume > 0 || _taxaTDA > 0) && (!rule.percentualRedespacho || rule.percentualRedespacho === 0)) {
+                        if ((_taxaVolume > 0 || _taxaTDA > 0) && percRedesp === 0) {
                             rValVol = Math.max(rValVol, tollVal);
                             isRedespVolumeCost = true;
                         }
@@ -3397,7 +3426,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         let rVal = Math.max(rValPercent, rValVol);
 
                         // Apply minimum redispatch if configured
-                        const rMin = rule.minimoRedespacho || 0;
+                        const rMin = _parseVal(rule.minimoRedespacho);
                         if (rVal < rMin) rVal = rMin;
 
                         redispatchCost = rVal;
@@ -3411,10 +3440,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
 
-                const subtotal = baseVal + config.taxaFixa + grisVal + excessCost + tollVal + volumeCost + redispatchCost;
+                const subtotal = baseVal + _parseVal(config.taxaFixa) + grisVal + excessCost + tollVal + volumeCost + redispatchCost;
 
                 // 5. ICMS (Calculo por dentro)
-                const factor = 1 - (config.icms / 100);
+                const factor = 1 - (_parseVal(config.icms) / 100);
                 const total = factor > 0 ? subtotal / factor : subtotal;
 
                 return {
@@ -3424,7 +3453,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         base: baseVal,
                         excess: excessCost,
                         volume: volumeCost,
-                        fixed: config.taxaFixa,
+                        fixed: _parseVal(config.taxaFixa),
                         gris: grisVal,
                         toll: tollVal,
                         redispatch: redispatchCost,
@@ -3463,8 +3492,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (relA !== relB) return relB - relA; // Descending
 
                 // 3. Sem Redespacho (Preferência para quem NÃO tem redespacho)
-                const hasRedesA = !!(a.details.ruleUsed.redespacho);
-                const hasRedesB = !!(b.details.ruleUsed.redespacho);
+                const hasRedesA = !!(a.details.ruleUsed.redespacho && String(a.details.ruleUsed.redespacho).trim() !== '-');
+                const hasRedesB = !!(b.details.ruleUsed.redespacho && String(b.details.ruleUsed.redespacho).trim() !== '-');
                 if (hasRedesA !== hasRedesB) return hasRedesA ? 1 : -1; // Se A tem (true) e B nao (false), A vem depois (1)
 
                 // 4. Prazo (Menor é melhor)
@@ -3531,7 +3560,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 let cardClass = index === 0 ? 'best-option' : (options.length > 3 && index === options.length - 1 ? 'worst-option' : 'standard-option');
 
-                const redispatchHtml = rule.redespacho ? `<div style="margin-top:4px; font-size:0.75rem;"><span style="color:var(--text-secondary)">⚓ Redespacho:</span> <strong style="color: var(--accent-warning);">${rule.redespacho}</strong></div>` : '';
+                const redispatchHtml = (rule.redespacho && String(rule.redespacho).trim() !== '-') ? `<div style="margin-top:4px; font-size:0.75rem;"><span style="color:var(--text-secondary)">⚓ Redespacho:</span> <strong style="color: var(--accent-warning);">${rule.redespacho}</strong></div>` : '';
 
                 // Create a line for estimated time and hours
                 const timeParts = [];
