@@ -825,9 +825,6 @@ window.loadLocationsView = async function () {
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Prédio</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Apartamento</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Tipo</th>
-                                    <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Equipamento</th>
-                                    <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Operação</th>
-                                    <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Produto V.</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Capacidade</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Status</th>
                                     <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color); width:140px;">Ações</th>
@@ -1570,7 +1567,13 @@ function renderTableView(data) {
     };
 
     const thead = document.getElementById('locationsTableHead');
-    const customVisible = (cfg.camposCustomizados || []).filter(c => c && c.exibirTabela !== false && (c.nome || c.label));
+    const customVisible = (cfg.camposCustomizados || []).filter(c => {
+        if (!c || c.exibirTabela === false) return false;
+        const lbl = String(c.nome || c.label || c.chave || c.key || '').trim().toLowerCase();
+        if (!lbl) return false;
+        if (['depósito', 'deposito', 'área', 'area', 'equipamento', 'operação', 'operacao', 'produto v.', 'nivel', 'nível'].includes(lbl)) return false;
+        return true;
+    });
     if (thead) {
         let customThs = customVisible.map(c => `<th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">${c.nome || c.label}</th>`).join('');
         thead.innerHTML = `
@@ -1581,9 +1584,6 @@ function renderTableView(data) {
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">${cfg.lblApto || 'Apartamento'}</th>
                 ${customThs}
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Tipo</th>
-                <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Equipamento</th>
-                <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Operação</th>
-                <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Produto V.</th>
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Capacidade</th>
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color);">Status</th>
                 <th style="padding:0.6rem; text-align:center; border-bottom:1px solid var(--border-color); width:140px;">Ações</th>
@@ -1591,7 +1591,7 @@ function renderTableView(data) {
         `;
     }
 
-    const totalCols = 11 + customVisible.length;
+    const totalCols = 8 + customVisible.length;
 
     if (data.length === 0) {
         tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center;padding:2rem;color:var(--text-secondary);">Nenhum endereço encontrado.</td></tr>`;
@@ -1628,9 +1628,6 @@ function renderTableView(data) {
             <td style="padding:0.5rem;text-align:center;">${aptoVal}</td>
             ${customTds}
             <td style="padding:0.5rem;text-align:center;"><span style="background:var(--bg-lighter);padding:2px 6px;border-radius:4px;font-size:0.7rem;">${loc.tipo || 'Padrão'}</span></td>
-            <td style="padding:0.5rem;text-align:center;font-size:0.75rem;color:var(--text-secondary);">${loc.equipamento || '-'}</td>
-            <td style="padding:0.5rem;text-align:center;font-size:0.75rem;color:var(--text-secondary);">${loc.operacao || '-'}</td>
-            <td style="padding:0.5rem;text-align:center;font-size:0.75rem;color:var(--text-secondary);">${loc.produto_vinculado || '-'}</td>
             <td style="padding:0.5rem;text-align:center;font-size:0.75rem;color:var(--text-secondary);">${loc.capacidade || '-'}</td>
             <td style="padding:0.5rem;text-align:center;">
                 <span style="background:${color}22;color:${color};padding:0.2rem 0.5rem;border-radius:4px;font-size:0.75rem;font-weight:600;">${loc.status}</span>

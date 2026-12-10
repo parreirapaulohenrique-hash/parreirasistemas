@@ -1,6 +1,6 @@
 {
-  "version": "2.12.11",
+  "version": "2.12.12",
   "date": "2026-12-10",
-  "build": "20261210-1830",
-  "last_change": "Endereçamento (locations.js): remove coluna Nível, corrige colunas customizadas undefined e destrincha Rua/Prédio/Apartamento do endereço"
+  "build": "20261210-1842",
+  "last_change": "Endereçamento (locations.js): remove colunas Depósito, Área, Equipamento, Operação e Produto V. da tabela"
 }
