@@ -1734,32 +1734,24 @@ let _xlsRows = [];   // raw rows parsed from file
 let _xlsCols = [];   // column headers
 
 const _XLS_FIELD_LABELS = {
-    deposito: 'Depósito',
-    area: 'Área',
     rua: 'Rua',
     predio: 'Prédio',
-    nivel: 'Apartamento',
-    posicao: 'Apto / Posição',
+    apartamento: 'Apartamento',
+    filial: 'Filial / Sufixo',
     endereco: 'Endereço Completo',
     tipo: 'Tipo',
-    equipamento: 'Equipamento',
-    operacao: 'Operação',
     produto_vinculado: 'Produto Vinculado',
     capacidade: 'Capacidade',
     status: 'Status',
 };
 
 const _XLS_SYNONYMS = {
-    deposito: ['deposito', 'depósito', 'warehouse', 'armazém', 'filial'],
-    area: ['area', 'área', 'zona', 'zone', 'setor'],
     rua: ['rua', 'corredor', 'aisle', 'street'],
     predio: ['prédio', 'predio', 'coluna', 'bay', 'bloco', 'blk', 'column'],
-    nivel: ['nível', 'nivel', 'level', 'andar', 'altura', 'floor'],
-    posicao: ['posição', 'posicao', 'pos', 'position', 'apart', 'apto', 'apartamento'],
+    apartamento: ['apartamento', 'apto', 'apart', 'posição', 'posicao', 'pos', 'position', 'nível', 'nivel', 'andar'],
+    filial: ['filial', 'sufixo', 'loja', 'emp', 'deposito', 'depósito'],
     endereco: ['endereço', 'endereco', 'address', 'id', 'end', 'código', 'codigo'],
     tipo: ['tipo', 'type', 'categoria', 'category'],
-    equipamento: ['equipamento', 'equip', 'empilhadeira', 'resource', 'maquina'],
-    operacao: ['operação', 'operacao', 'operation', 'fluxo', 'atividade'],
     produto_vinculado: ['produto', 'produto vinculado', 'item', 'sku', 'material', 'codigo de barras'],
     capacidade: ['capacidade', 'capacity', 'peso maximo', 'kg', 'volume', 'peso'],
     status: ['status', 'situação', 'situacao', 'state'],
@@ -2058,7 +2050,7 @@ window._xlsUpdatePreview = function () {
     <table style="width:100%;border-collapse:collapse;font-size:.78rem;">
         <thead>
             <tr style="background:var(--bg-dark);position:sticky;top:0;">
-                ${['Endereço', 'Depósito', 'Área', 'Rua', 'Prédio', 'Nível', 'Apto', 'Status', 'Tipo', 'Equipamento', 'Operação', 'Produto V.', 'Capacidade'].map(h =>
+                ${['Endereço', 'Rua', 'Prédio', 'Apartamento', 'Filial', 'Status', 'Tipo', 'Capacidade'].map(h =>
         `<th style="padding:.4rem .6rem;text-align:left;border-bottom:1px solid var(--border-color);color:var(--text-secondary);white-space:nowrap;">${h}</th>`
     ).join('')}
             </tr>
@@ -2067,21 +2059,16 @@ window._xlsUpdatePreview = function () {
             ${parsed.map(r => `
             <tr style="border-bottom:1px solid var(--border-color)44;">
                 <td style="padding:.35rem .6rem;font-family:monospace;font-weight:700;color:#818cf8;white-space:nowrap;">${r.id}</td>
-                <td style="padding:.35rem .6rem;">${r.deposito}</td>
-                <td style="padding:.35rem .6rem;">${r.area}</td>
                 <td style="padding:.35rem .6rem;">${r.rua}</td>
                 <td style="padding:.35rem .6rem;">${r.predio}</td>
-                <td style="padding:.35rem .6rem;">${r.nivel}</td>
-                <td style="padding:.35rem .6rem;">${r.posicao}</td>
+                <td style="padding:.35rem .6rem;">${r.apartamento}</td>
+                <td style="padding:.35rem .6rem;">${r.filial || ''}</td>
                 <td style="padding:.35rem .6rem;">
                     <span style="background:${{ LIVRE: '#10b98122', OCUPADO: '#3b82f622', BLOQUEADO: '#f59e0b22' }[r.status] || '#94a3b822'};
                         color:${{ LIVRE: '#10b981', OCUPADO: '#3b82f6', BLOQUEADO: '#f59e0b' }[r.status] || '#94a3b8'};
                         border-radius:4px;padding:.1rem .4rem;font-size:.7rem;font-weight:600;">${r.status}</span>
                 </td>
                 <td style="padding:.35rem .6rem;">${r.tipo}</td>
-                <td style="padding:.35rem .6rem;">${r.equipamento}</td>
-                <td style="padding:.35rem .6rem;">${r.operacao}</td>
-                <td style="padding:.35rem .6rem;">${r.produto_vinculado}</td>
                 <td style="padding:.35rem .6rem;">${r.capacidade}</td>
             </tr>`).join('')}
         </tbody>
@@ -2150,49 +2137,40 @@ function _xlsParseRow(row) {
         return '';
     };
 
-    // Parse RUA, PREDIO, NIVEL, APTO — from individual cols or from ENDEREÇO
+    // Lê RUA, PREDIO, APARTAMENTO e FILIAL preservando caracteres exatos (ex: 1., 1A, 1.1, .RED)
     let rua = getOrFallback('rua', 'RUA', 'CORREDOR');
     let predio = getOrFallback('predio', 'PREDIO', 'PRÉDIO', 'COLUNA', 'BAY');
-    let nivel = getOrFallback('nivel', 'NIVEL', 'NÍVEL', 'ANDAR');
-    let posicao = getOrFallback('posicao', 'APTO', 'APARTAMENTO', 'POSICAO', 'POSIÇÃO');
+    let apartamento = getOrFallback('apartamento', 'APARTAMENTO', 'APTO', 'POSICAO', 'POSIÇÃO', 'NIVEL', 'NÍVEL');
+    let filial = getOrFallback('filial', 'FILIAL', 'SUFIXO', 'DEPOSITO', 'DEPÓSITO');
+    const endId = getOrFallback('endereco', 'ENDEREÇO', 'ENDERECO', 'ADDRESS');
 
-    // Fallback: parse from ENDEREÇO column (format: "1-1-101" or "01-02-0101")
-    if ((!rua || !predio) && !g('rua')) {
-        const endId = getOrFallback('endereco', 'ENDEREÇO', 'ENDERECO', 'ENDEREÇO', 'ADDRESS');
-        if (endId) {
-            const parts = endId.split('-');
-            if (parts.length >= 3) {
-                rua = parts[0];
-                predio = parts[1];
-                const rest = parts.slice(2).join('');
-                // rest like "101" = nivel=1, posicao=01 or "0101" = nivel=01, posicao=01
-                if (rest.length <= 3) {
-                    nivel = rest.slice(0, 1);
-                    posicao = rest.slice(1).padStart(2, '0');
-                } else {
-                    nivel = rest.slice(0, 2);
-                    posicao = rest.slice(2).padStart(2, '0');
-                }
-            }
+    let id = '';
+    if (endId && (!rua || !predio)) {
+        id = endId.trim().toUpperCase();
+        const parts = id.split(/[-.]+/).filter(Boolean);
+        if (!rua) rua = parts[0] || '';
+        if (!predio) predio = parts[1] || '';
+        if (!apartamento) apartamento = (parts.length >= 4 ? parts.slice(2).join('.') : parts[2]) || '';
+    } else {
+        if (!rua || !predio) return null;
+        const temFormatoPontoOuLetra = /[.\-A-Za-z]/.test(rua + predio + apartamento + filial);
+        if (temFormatoPontoOuLetra) {
+            const rSep = (rua && !/[.\-]$/.test(rua)) ? '.' : '';
+            const pSep = (predio && apartamento && !/[.\-A-Za-z]$/.test(predio) && !/^[.\-]/.test(apartamento)) ? '.' : '';
+            const fSep = (filial && !/^[.\-]/.test(filial)) ? '.' : '';
+            id = `${rua}${rSep}${predio}${pSep}${apartamento}${filial ? fSep + filial : ''}`.toUpperCase();
+        } else {
+            const ruaN = String(rua).padStart(2, '0');
+            const predioN = String(predio).padStart(2, '0');
+            const aptoN = String(apartamento || '01').padStart(2, '0');
+            id = `${ruaN}-${predioN}-${aptoN}`;
         }
     }
 
-    if (!rua || !predio) return null;
+    if (!id) return null;
 
-    // Normalize: Pad to 2 digits to match the WMS standard ID format ("01-01-0101")
-    const ruaN = String(parseInt(rua) || 0).padStart(2, '0');
-    const predioN = String(parseInt(predio) || 0).padStart(2, '0');
-    const nivelN = String(parseInt(nivel) || 1).padStart(2, '0');
-    const posicaoN = String(posicao || '01').padStart(2, '0');
-    const apto = nivelN + posicaoN; // e.g. "0101"
-    const id = `${ruaN}-${predioN}-${apto}`; // "01-01-0101"
-
-
+    const ruaClean = String(rua || '').replace(/\.+$/, '');
     const tipo = getOrFallback('tipo', 'TIPO', 'TYPE') || 'Picking';
-    const deposito = getOrFallback('deposito', 'DEPOSITO', 'DEPÓSITO');
-    const area = getOrFallback('area', 'AREA', 'ÁREA', 'ZONA', 'SETOR');
-    const equipamento = getOrFallback('equipamento', 'EQUIPAMENTO', 'EQUIP');
-    const operacao = getOrFallback('operacao', 'OPERACAO', 'OPERAÇÃO');
     const produto_vinculado = getOrFallback('produto_vinculado', 'PRODUTO VINCULADO', 'PRODUTO V.', 'PRODUTO V', 'PRODUTO', 'SKU', 'ITEM', 'MATERIAL');
     const capacidade = getOrFallback('capacidade', 'CAPACIDADE', 'CAPACITY', 'KG', 'PESO');
 
@@ -2215,9 +2193,8 @@ function _xlsParseRow(row) {
 
     return {
         id,
-        rua: ruaN, predio: predioN, nivel: nivelN, posicao: posicaoN, apto,
-        status, tipo, deposito, area, equipamento,
-        operacao, produto_vinculado, capacidade
+        rua: ruaClean, predio, apartamento, apto: apartamento, filial,
+        status, tipo, produto_vinculado, capacidade
     };
 }
 

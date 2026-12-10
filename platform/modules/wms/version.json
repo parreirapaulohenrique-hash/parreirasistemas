@@ -1,6 +1,6 @@
 {
-  "version": "2.12.14",
+  "version": "2.12.15",
   "date": "2026-12-10",
-  "build": "20261210-1855",
-  "last_change": "Menu Cadastros: reordena para Endereços (1º), Produtos (2º) e Gerais ao final"
+  "build": "20261210-1910",
+  "last_change": "Importação Excel de Endereços: remove Nível/Depósito/Área/Equipamento/Operação e concatena RUA+PREDIO+APARTAMENTO+FILIAL preservando letras e pontos (ex: 1.1A1.1.RED)"
 }
