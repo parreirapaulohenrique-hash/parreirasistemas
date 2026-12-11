@@ -1,9 +1,9 @@
 {
   "module": "dispatch",
   "name": "Bússola Log",
-  "version": "3.25.14",
-  "build": "20261209-v3.25.14",
-  "lastUpdate": "2026-12-09",
-  "releaseDate": "2026-12-09T14:15:00-03:00",
-  "change": "v3.25.14: FIX Cotação de Frete — exclui regras de hub destinadas a outros municípios/bairros de redespacho (impedindo exibir redespachos inexistentes na cidade) e normaliza matching de cidadeRedespacho (hífens/UF), carrierConfigs e valores numéricos no cálculo do redespacho."
+  "version": "3.25.15",
+  "build": "20261211-v3.25.15",
+  "lastUpdate": "2026-12-11",
+  "releaseDate": "2026-12-11T17:40:00-03:00",
+  "change": "v3.25.15: FEAT Carro Entrega — botão 'Zerar Pendentes' para gestores encerrarem entregas em aberto em lote (com sync Firestore em batch) para iniciar a operação do zero."
 }
