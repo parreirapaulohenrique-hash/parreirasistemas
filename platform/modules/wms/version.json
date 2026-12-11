@@ -1,6 +1,6 @@
 {
-  "version": "2.12.16",
-  "date": "2026-12-10",
-  "build": "20261210-1922",
-  "last_change": "Endereçamento e Grids WMS: expande altura útil da grid para aproveitar toda a tela (calc(100vh - 255px))"
+  "version": "2.12.17",
+  "date": "2026-12-11",
+  "build": "20261211-0842",
+  "last_change": "Menu lateral WMS: move a aba Estoque para logo abaixo de Visão Geral"
 }
