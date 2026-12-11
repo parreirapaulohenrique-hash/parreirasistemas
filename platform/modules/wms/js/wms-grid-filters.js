@@ -16,12 +16,53 @@ window.WmsGridFilters = (function () {
     ]);
     let _observer = null;
     let _timer = null;
+    let _activePopover = null;
 
     const _norm = (s) => String(s ?? '')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .trim();
+
+    function _cleanCellText(text) {
+        return String(text ?? '').replace(/[✓✔✗✕⚠•]/g, '').replace(/\s+/g, ' ').trim();
+    }
+
+    function _isCellEmpty(raw) {
+        const clean = _cleanCellText(raw);
+        const n = _norm(clean);
+        return !clean || clean === '-' || clean === '—' || n === 'n/i' || n === 'sem endereco' || n === 'a enderecar' || n === 'sem local';
+    }
+
+    function _parseNumValue(text) {
+        const raw = _cleanCellText(text);
+        if (!raw || raw === '-' || raw === '—') return null;
+        if (/^\d{2}\/\d{2}\/\d{4}/.test(raw)) return null;
+        let s = raw.replace(/^#/, '').replace(/^R\$\s*/i, '').replace(/%$/, '').trim();
+        if (/^[+-]?\d{1,3}(\.\d{3})*(,\d+)?$/.test(s)) {
+            s = s.replace(/\./g, '').replace(',', '.');
+        } else if (!/^[+-]?\d+(\.\d+)?$/.test(s)) {
+            return null;
+        }
+        const n = Number(s);
+        return Number.isFinite(n) ? n : null;
+    }
+
+    function _closePopover() {
+        if (_activePopover) {
+            _activePopover.remove();
+            _activePopover = null;
+        }
+    }
+
+    document.addEventListener('click', (e) => {
+        if (_activePopover && !_activePopover.contains(e.target) && !e.target.closest('.wms-excel-btn')) {
+            _closePopover();
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') _closePopover();
+    });
 
     function _isFilterableHeader(th) {
         if (!th) return false;
@@ -55,12 +96,25 @@ window.WmsGridFilters = (function () {
         if (!thead || !tbody) return;
 
         const inputs = [...thead.querySelectorAll('tr.wms-filter-row input.wms-filter-input')];
-        const active = inputs
+        const activeText = inputs
             .map(inp => ({ col: Number(inp.dataset.col), val: _norm(inp.value) }))
             .filter(f => f.val !== '');
 
+        const excelMap = table._wmsExcelFilters || {};
+        const activeExcel = Object.entries(excelMap)
+            .map(([col, cfg]) => ({ col: Number(col), cfg }))
+            .filter(x => x.cfg && (x.cfg.cond || x.cfg.selected instanceof Set));
+
+        // Atualiza destaque visual dos botões ▾
+        thead.querySelectorAll('tr.wms-filter-row .wms-excel-btn').forEach(btn => {
+            const c = Number(btn.dataset.col);
+            const hasEx = !!(excelMap[c] && (excelMap[c].cond || excelMap[c].selected instanceof Set));
+            btn.classList.toggle('active', hasEx);
+        });
+
+        const hasAnyFilter = activeText.length > 0 || activeExcel.length > 0;
         const clearBtn = thead.querySelector('tr.wms-filter-row .wms-filter-clear');
-        if (clearBtn) clearBtn.style.display = active.length > 0 ? 'inline-flex' : 'none';
+        if (clearBtn) clearBtn.style.display = hasAnyFilter ? 'inline-flex' : 'none';
 
         // Remove mensagem temporária anterior
         const oldEmpty = tbody.querySelector('tr.wms-filter-empty');
@@ -73,23 +127,42 @@ window.WmsGridFilters = (function () {
             const cells = tr.querySelectorAll('td');
             // Linha de aviso/empty original com colspan
             if (cells.length === 1 && cells[0].hasAttribute('colspan')) {
-                tr.style.display = active.length > 0 ? 'none' : '';
+                tr.style.display = hasAnyFilter ? 'none' : '';
                 return;
             }
-            if (!active.length) {
+            if (!hasAnyFilter) {
                 tr.style.display = '';
                 visibleCount++;
                 return;
             }
-            const match = active.every(f => {
+            const matchText = activeText.every(f => {
                 const cell = cells[f.col];
                 return cell ? _norm(cell.textContent).includes(f.val) : false;
             });
-            tr.style.display = match ? '' : 'none';
-            if (match) visibleCount++;
+            const matchExcel = matchText && activeExcel.every(({ col, cfg }) => {
+                const cell = cells[col];
+                if (!cell) return false;
+                const rawText = cell.textContent || '';
+                const clean = _cleanCellText(rawText);
+                const key = clean || '(Vazio)';
+                if (cfg.cond === 'filled' && _isCellEmpty(rawText)) return false;
+                if (cfg.cond === 'empty' && !_isCellEmpty(rawText)) return false;
+                if (cfg.cond === 'nonzero' || cfg.cond === 'zero' || cfg.cond === 'pos' || cfg.cond === 'neg') {
+                    const num = _parseNumValue(rawText);
+                    if (num === null) return false;
+                    if (cfg.cond === 'nonzero' && num === 0) return false;
+                    if (cfg.cond === 'zero' && num !== 0) return false;
+                    if (cfg.cond === 'pos' && num <= 0) return false;
+                    if (cfg.cond === 'neg' && num >= 0) return false;
+                }
+                if (cfg.selected instanceof Set && !cfg.selected.has(key)) return false;
+                return true;
+            });
+            tr.style.display = matchExcel ? '' : 'none';
+            if (matchExcel) visibleCount++;
         });
 
-        if (active.length > 0 && visibleCount === 0 && rows.length > 0) {
+        if (hasAnyFilter && visibleCount === 0 && rows.length > 0) {
             const colCount = thead.querySelector('tr')?.querySelectorAll('th').length || 1;
             const emptyTr = document.createElement('tr');
             emptyTr.className = 'wms-filter-empty';
@@ -145,6 +218,216 @@ window.WmsGridFilters = (function () {
 
         dataRows.forEach(tr => tbody.appendChild(tr));
         tailRows.forEach(tr => tbody.appendChild(tr));
+    }
+
+    function _openExcelPopover(table, colIdx, label, anchorBtn) {
+        if (_activePopover && _activePopover._anchor === anchorBtn) {
+            _closePopover();
+            return;
+        }
+        _closePopover();
+
+        const tbody = table.querySelector('tbody');
+        if (!tbody) return;
+
+        // Coleta valores únicos da coluna e detecta se a coluna é numérica
+        const valueCounts = new Map();
+        let numCount = 0;
+        let totalCells = 0;
+        [...tbody.querySelectorAll('tr')].forEach(tr => {
+            if (tr.classList.contains('wms-filter-empty')) return;
+            const cells = tr.querySelectorAll('td');
+            if (cells.length === 1 && cells[0].hasAttribute('colspan')) return;
+            const cell = cells[colIdx];
+            if (!cell) return;
+            totalCells++;
+            const raw = cell.textContent || '';
+            const clean = _cleanCellText(raw);
+            const key = clean || '(Vazio)';
+            valueCounts.set(key, (valueCounts.get(key) || 0) + 1);
+            if (_parseNumValue(raw) !== null) numCount++;
+        });
+
+        const isNumericCol = totalCells > 0 && numCount >= Math.max(1, Math.floor(totalCells * 0.4));
+        const uniqueVals = [...valueCounts.keys()].sort((a, b) => {
+            if (a === '(Vazio)') return 1;
+            if (b === '(Vazio)') return -1;
+            return a.localeCompare(b, 'pt-BR', { numeric: true, sensitivity: 'base' });
+        });
+
+        table._wmsExcelFilters = table._wmsExcelFilters || {};
+        const prevCfg = table._wmsExcelFilters[colIdx] || {};
+        let draftCond = prevCfg.cond || '';
+        let draftSelected = prevCfg.selected instanceof Set ? new Set(prevCfg.selected) : null;
+
+        const pop = document.createElement('div');
+        pop.className = 'wms-excel-popover';
+        pop._anchor = anchorBtn;
+
+        const condButtons = [
+            { id: '', lbl: 'Todos' },
+            { id: 'filled', lbl: 'Preenchidos' },
+            { id: 'empty', lbl: 'Vazios / Sem valor' }
+        ];
+        if (isNumericCol) {
+            condButtons.push(
+                { id: 'nonzero', lbl: 'Com diferença (≠ 0)' },
+                { id: 'zero', lbl: 'Zerados (= 0)' },
+                { id: 'pos', lbl: 'Positivos (> 0)' },
+                { id: 'neg', lbl: 'Negativos (< 0)' }
+            );
+        }
+
+        pop.innerHTML = `
+            <div class="wms-excel-pop-head">
+                <span>Filtro: ${label}</span>
+                <span style="cursor:pointer;color:var(--text-secondary);" data-act="close">✕</span>
+            </div>
+            <div class="wms-excel-pop-sec">
+                <div class="wms-excel-sort-row">
+                    <button type="button" class="wms-excel-chip" data-act="sort-asc">▲ A → Z / Menor</button>
+                    <button type="button" class="wms-excel-chip" data-act="sort-desc">▼ Z → A / Maior</button>
+                </div>
+            </div>
+            <div class="wms-excel-pop-sec">
+                <div style="font-size:0.68rem;color:var(--text-secondary);font-weight:700;text-transform:uppercase;">Característica do Conteúdo</div>
+                <div class="wms-excel-cond-grid">
+                    ${condButtons.map(b => `<button type="button" class="wms-excel-chip ${draftCond === b.id ? 'active' : ''}" data-cond="${b.id}">${b.lbl}</button>`).join('')}
+                </div>
+            </div>
+            <div class="wms-excel-pop-sec" style="border-bottom:none;padding-bottom:0.25rem;">
+                <input type="text" class="wms-excel-search" placeholder="🔍 Pesquisar valores na coluna...">
+            </div>
+            <div class="wms-excel-list"></div>
+            <div class="wms-excel-pop-foot">
+                <button type="button" class="wms-excel-chip" data-act="clear" style="color:#f87171;border-color:rgba(239,68,68,0.35);">Limpar Coluna</button>
+                <div style="display:flex;gap:0.35rem;">
+                    <button type="button" class="wms-excel-chip" data-act="close">Cancelar</button>
+                    <button type="button" class="wms-excel-chip active" data-act="apply">Aplicar</button>
+                </div>
+            </div>
+        `;
+
+        const listEl = pop.querySelector('.wms-excel-list');
+        const searchEl = pop.querySelector('.wms-excel-search');
+
+        const renderList = (q = '') => {
+            const qNorm = _norm(q);
+            const shown = qNorm ? uniqueVals.filter(v => _norm(v).includes(qNorm)) : uniqueVals;
+            const allChecked = !draftSelected || shown.every(v => draftSelected.has(v));
+            let html = `
+                <label class="wms-excel-item" style="font-weight:700;border-bottom:1px solid var(--border-color);padding-bottom:0.3rem;margin-bottom:0.15rem;">
+                    <input type="checkbox" data-all="1" ${allChecked ? 'checked' : ''}>
+                    <span>(Selecionar Tudo)</span>
+                    <small>${shown.length}</small>
+                </label>
+            `;
+            const maxItems = 350;
+            shown.slice(0, maxItems).forEach(v => {
+                const chk = !draftSelected || draftSelected.has(v);
+                const safeV = v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                html += `
+                    <label class="wms-excel-item">
+                        <input type="checkbox" data-val="${safeV}" ${chk ? 'checked' : ''}>
+                        <span title="${safeV}">${safeV}</span>
+                        <small>${valueCounts.get(v) || 0}</small>
+                    </label>
+                `;
+            });
+            if (shown.length > maxItems) {
+                html += `<div style="font-size:0.68rem;color:var(--text-secondary);text-align:center;padding:0.25rem;">Mostrando ${maxItems} de ${shown.length} valores (use a busca acima).</div>`;
+            }
+            listEl.innerHTML = html;
+        };
+
+        renderList();
+        searchEl.addEventListener('input', () => renderList(searchEl.value));
+
+        listEl.addEventListener('change', (e) => {
+            const cb = e.target;
+            if (!cb || cb.type !== 'checkbox') return;
+            if (cb.dataset.all) {
+                const qNorm = _norm(searchEl.value);
+                const shown = qNorm ? uniqueVals.filter(v => _norm(v).includes(qNorm)) : uniqueVals;
+                if (cb.checked) {
+                    if (draftSelected) {
+                        shown.forEach(v => draftSelected.add(v));
+                        if (draftSelected.size >= uniqueVals.length) draftSelected = null;
+                    }
+                } else {
+                    if (!draftSelected) draftSelected = new Set(uniqueVals);
+                    shown.forEach(v => draftSelected.delete(v));
+                }
+                renderList(searchEl.value);
+            } else {
+                const val = cb.dataset.val;
+                if (!draftSelected) draftSelected = new Set(uniqueVals);
+                if (cb.checked) draftSelected.add(val);
+                else draftSelected.delete(val);
+                if (draftSelected.size >= uniqueVals.length) draftSelected = null;
+                const allCb = listEl.querySelector('input[data-all="1"]');
+                if (allCb) allCb.checked = !draftSelected;
+            }
+        });
+
+        pop.addEventListener('click', (e) => {
+            const condBtn = e.target.closest('[data-cond]');
+            if (condBtn) {
+                draftCond = condBtn.dataset.cond || '';
+                pop.querySelectorAll('[data-cond]').forEach(b => b.classList.toggle('active', b === condBtn));
+                return;
+            }
+            const actBtn = e.target.closest('[data-act]');
+            if (!actBtn) return;
+            const act = actBtn.dataset.act;
+            if (act === 'close') {
+                _closePopover();
+            } else if (act === 'sort-asc' || act === 'sort-desc') {
+                const dir = act === 'sort-asc' ? 'asc' : 'desc';
+                const headerThs = [...(table.querySelector('thead tr')?.querySelectorAll('th') || [])];
+                table.dataset.wmsSortCol = String(colIdx);
+                table.dataset.wmsSortDir = dir;
+                headerThs.forEach((otherTh, oIdx) => {
+                    otherTh.classList.remove('wms-sort-asc', 'wms-sort-desc');
+                    const oInd = otherTh.querySelector('.wms-sort-ind');
+                    if (oInd) oInd.textContent = oIdx === colIdx ? (dir === 'asc' ? '▲' : '▼') : '⇅';
+                    if (oIdx === colIdx) otherTh.classList.add(dir === 'asc' ? 'wms-sort-asc' : 'wms-sort-desc');
+                });
+                _sortTable(table, colIdx, dir);
+                _closePopover();
+            } else if (act === 'clear') {
+                delete table._wmsExcelFilters[colIdx];
+                const inp = table.querySelector(`thead tr.wms-filter-row input.wms-filter-input[data-col="${colIdx}"]`);
+                if (inp) inp.value = '';
+                _applyFilter(table);
+                _closePopover();
+            } else if (act === 'apply') {
+                if (!draftCond && !draftSelected) {
+                    delete table._wmsExcelFilters[colIdx];
+                } else {
+                    table._wmsExcelFilters[colIdx] = { cond: draftCond, selected: draftSelected };
+                }
+                _applyFilter(table);
+                _closePopover();
+            }
+        });
+
+        document.body.appendChild(pop);
+        _activePopover = pop;
+
+        // Posiciona abaixo do botão âncora sem sair da tela
+        const rect = anchorBtn.getBoundingClientRect();
+        const popW = pop.offsetWidth || 270;
+        const popH = pop.offsetHeight || 340;
+        let left = Math.min(rect.left, window.innerWidth - popW - 8);
+        if (left < 8) left = 8;
+        let top = rect.bottom + 4;
+        if (top + popH > window.innerHeight - 8) {
+            top = Math.max(8, rect.top - popH - 4);
+        }
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
+        searchEl.focus();
     }
 
     function enhanceTable(table) {
@@ -209,6 +492,9 @@ window.WmsGridFilters = (function () {
                     });
                 }
 
+                const wrap = document.createElement('div');
+                wrap.className = 'wms-filter-cell-wrap';
+
                 const inp = document.createElement('input');
                 inp.type = 'text';
                 inp.className = 'wms-filter-input';
@@ -218,7 +504,21 @@ window.WmsGridFilters = (function () {
                 inp.autocomplete = 'off';
                 inp.addEventListener('input', () => _applyFilter(table));
                 inp.addEventListener('click', (e) => e.stopPropagation());
-                fTh.appendChild(inp);
+
+                const exBtn = document.createElement('button');
+                exBtn.type = 'button';
+                exBtn.className = 'wms-excel-btn';
+                exBtn.dataset.col = String(idx);
+                exBtn.title = `Filtro avançado estilo Excel (${label})`;
+                exBtn.textContent = '▾';
+                exBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    _openExcelPopover(table, idx, label, exBtn);
+                });
+
+                wrap.appendChild(inp);
+                wrap.appendChild(exBtn);
+                fTh.appendChild(wrap);
             } else if (idx === lastNonFilterCol) {
                 const btn = document.createElement('button');
                 btn.type = 'button';
@@ -228,6 +528,7 @@ window.WmsGridFilters = (function () {
                 btn.style.display = 'none';
                 btn.addEventListener('click', () => {
                     filterTr.querySelectorAll('input.wms-filter-input').forEach(i => { i.value = ''; });
+                    table._wmsExcelFilters = {};
                     _applyFilter(table);
                 });
                 fTh.appendChild(btn);
@@ -243,8 +544,9 @@ window.WmsGridFilters = (function () {
             tbody.dataset.wmsFilterObs = '1';
             const tbObs = new MutationObserver(() => {
                 if (thead.querySelector('tr.wms-filter-row input.wms-filter-input')) {
-                    const hasVal = [...thead.querySelectorAll('tr.wms-filter-row input.wms-filter-input')].some(i => i.value.trim() !== '');
-                    if (hasVal) _applyFilter(table);
+                    const hasText = [...thead.querySelectorAll('tr.wms-filter-row input.wms-filter-input')].some(i => i.value.trim() !== '');
+                    const hasEx = table._wmsExcelFilters && Object.keys(table._wmsExcelFilters).length > 0;
+                    if (hasText || hasEx) _applyFilter(table);
                 }
             });
             tbObs.observe(tbody, { childList: true });

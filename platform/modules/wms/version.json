@@ -1,6 +1,6 @@
 {
-  "version": "2.12.26",
+  "version": "2.12.27",
   "date": "2026-12-11",
-  "build": "20261211-1340",
-  "last_change": "Separadores individuais configuráveis entre cada campo (Rua→Prédio, Prédio→Apto, Apto→Depósito) com opção Sem caractere"
+  "build": "20261211-1402",
+  "last_change": "AutoFiltro estilo Excel por coluna (com checkboxes, Preenchidos/Vazios e Com diferença ≠ 0) em todas as grids do WMS"
 }

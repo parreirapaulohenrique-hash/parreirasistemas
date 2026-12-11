@@ -572,3 +572,178 @@ body {
 .wms-filter-clear:hover {
     background: rgba(239, 68, 68, 0.22);
 }
+
+/* --- AutoFiltro estilo Excel por coluna --- */
+.wms-filter-cell-wrap {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    width: 100%;
+}
+
+.wms-filter-cell-wrap .wms-filter-input {
+    flex: 1;
+    min-width: 48px;
+}
+
+.wms-excel-btn {
+    flex-shrink: 0;
+    width: 22px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 5px;
+    color: rgba(148, 163, 184, 0.85);
+    font-size: 0.72rem;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.wms-excel-btn:hover {
+    background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.5);
+    color: #38bdf8;
+}
+
+.wms-excel-btn.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: #38bdf8;
+    color: #38bdf8;
+    font-weight: 800;
+}
+
+.wms-excel-popover {
+    position: fixed;
+    z-index: 9999;
+    width: 270px;
+    max-width: calc(100vw - 16px);
+    background: #0f172a;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 10px;
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.75);
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.wms-excel-pop-head {
+    padding: 0.55rem 0.75rem;
+    background: rgba(30, 41, 59, 0.85);
+    border-bottom: 1px solid var(--border-color);
+    font-weight: 700;
+    font-size: 0.75rem;
+    color: #38bdf8;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.wms-excel-pop-sec {
+    padding: 0.5rem 0.65rem;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.wms-excel-sort-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem;
+}
+
+.wms-excel-chip {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: var(--text-primary);
+    border-radius: 6px;
+    padding: 0.3rem 0.45rem;
+    font-size: 0.72rem;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.wms-excel-chip:hover {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.45);
+}
+
+.wms-excel-chip.active {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: #38bdf8;
+    color: #38bdf8;
+    font-weight: 700;
+}
+
+.wms-excel-cond-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.wms-excel-search {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.35rem 0.55rem;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-size: 0.74rem;
+    outline: none;
+}
+
+.wms-excel-search:focus {
+    border-color: #38bdf8;
+}
+
+.wms-excel-list {
+    max-height: 185px;
+    overflow-y: auto;
+    padding: 0.35rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+}
+
+.wms-excel-item {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.2rem 0.25rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.74rem;
+}
+
+.wms-excel-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.wms-excel-item span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wms-excel-item small {
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+}
+
+.wms-excel-pop-foot {
+    padding: 0.5rem 0.65rem;
+    background: rgba(30, 41, 59, 0.65);
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
