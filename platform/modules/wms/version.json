@@ -1,6 +1,6 @@
 {
-  "version": "2.12.22",
+  "version": "2.12.23",
   "date": "2026-12-11",
-  "build": "20261211-1037",
-  "last_change": "Cadastro de Novo Endereço sugere Depósito padrão (.RED) e concatena no código igual à importação"
+  "build": "20261211-1050",
+  "last_change": "Configuração do separador de concatenação de endereços em Campos & Nomenclatura"
 }

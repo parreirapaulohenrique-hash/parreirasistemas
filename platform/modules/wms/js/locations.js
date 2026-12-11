@@ -47,6 +47,7 @@ window.getEnderecamentoConfig = function () {
             predio: 'Prédio',
             apto: 'Apto'
         },
+        separador: '.',
         camposCustomizados: [
             { id: 'c_deposito', key: 'deposito', label: 'Depósito', tipo: 'text', naTabela: true, naEtiqueta: false },
             { id: 'c_area', key: 'area', label: 'Área', tipo: 'text', naTabela: true, naEtiqueta: false }
@@ -86,10 +87,12 @@ window.openCamposConfigModal = function () {
     const inpRua = document.getElementById('cfgInputLabelRua');
     const inpPredio = document.getElementById('cfgInputLabelPredio');
     const inpApto = document.getElementById('cfgInputLabelApto');
+    const inpSep = document.getElementById('cfgInputSeparador');
 
     if (inpRua) inpRua.value = cfg.labels?.rua || 'Rua';
     if (inpPredio) inpPredio.value = cfg.labels?.predio || 'Prédio';
     if (inpApto) inpApto.value = cfg.labels?.apto || 'Apto';
+    if (inpSep) inpSep.value = (cfg.separador !== undefined && cfg.separador !== null) ? cfg.separador : '.';
 
     renderCamposCustomizadosTable();
     atualizarPreviaEtiquetaConfig();
@@ -191,6 +194,8 @@ window.salvarConfigCamposModal = function () {
     const ruaLbl = (document.getElementById('cfgInputLabelRua')?.value || 'Rua').trim();
     const predioLbl = (document.getElementById('cfgInputLabelPredio')?.value || 'Prédio').trim();
     const aptoLbl = (document.getElementById('cfgInputLabelApto')?.value || 'Apto').trim();
+    const sepRaw = document.getElementById('cfgInputSeparador')?.value;
+    const separador = (sepRaw !== undefined && sepRaw !== null) ? sepRaw.trim() : '.';
 
     const novaCfg = {
         labels: {
@@ -198,6 +203,7 @@ window.salvarConfigCamposModal = function () {
             predio: predioLbl || 'Prédio',
             apto: aptoLbl || 'Apto'
         },
+        separador,
         camposCustomizados: _tempCamposCustomizados
     };
 
@@ -343,16 +349,20 @@ window.calcularIdEnderecoAuto = function (forcar = false) {
     const dep = (document.getElementById('custom_fld_deposito')?.value || '').trim().toUpperCase();
 
     if (r && p && a) {
-        const temFormatoPontoOuLetra = /[.\-A-Za-z]/.test(r + p + a + dep);
-        if (temFormatoPontoOuLetra || dep) {
-            const rSep = (r && !/[.\-]$/.test(r)) ? '.' : '';
-            const pSep = (p && a && !/[.\-A-Za-z]$/.test(p) && !/^[.\-]/.test(a)) ? '.' : '';
-            const dSep = (dep && !/^[.\-]/.test(dep)) ? '.' : '';
-            document.getElementById('endFormId').value = `${r}${rSep}${p}${pSep}${a}${dep ? dSep + dep : ''}`;
+        const cfg = window.getEnderecamentoConfig();
+        const sep = (cfg.separador !== undefined && cfg.separador !== null) ? String(cfg.separador) : '.';
+        const partes = [r, p, a, dep].filter(Boolean);
+        if (sep) {
+            const esc = sep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const clean = partes.map((pt, i) => {
+                let s = pt;
+                if (i > 0) s = s.replace(new RegExp('^' + esc + '+'), '');
+                if (i < partes.length - 1) s = s.replace(new RegExp(esc + '+$'), '');
+                return s;
+            }).filter(Boolean);
+            document.getElementById('endFormId').value = clean.join(sep);
         } else {
-            const rPad = r.length === 1 ? '0' + r : r;
-            const pPad = p.length === 1 ? '0' + p : p;
-            document.getElementById('endFormId').value = `${rPad}-${pPad}-${a}`;
+            document.getElementById('endFormId').value = partes.join('');
         }
     }
 };
@@ -516,6 +526,18 @@ window.loadLocationsView = async function () {
                                     <label style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);display:block;margin-bottom:0.35rem;text-transform:uppercase;">Campo 3 (Padrão: Apto)</label>
                                     <input type="text" id="cfgInputLabelApto" class="form-input" style="width:100%;font-weight:700;" placeholder="Apto, Vão, Nível..." oninput="atualizarPreviaEtiquetaConfig()">
                                     <span style="font-size:0.7rem;color:var(--text-secondary);margin-top:2px;display:block;">Ex: Apto, Nível, Vão</span>
+                                </div>
+                            </div>
+                            <div style="margin-top:1rem;background:rgba(255,255,255,0.03);border:1px solid var(--border-color);border-radius:8px;padding:0.85rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+                                <div style="flex:1;min-width:220px;">
+                                    <label style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);display:block;margin-bottom:0.25rem;text-transform:uppercase;">Separador da Concatenação do Endereço</label>
+                                    <span style="font-size:0.72rem;color:var(--text-secondary);display:block;">Caractere usado automaticamente entre Rua, Prédio, Apto e Depósito ao gerar o código (ex.: <code>.</code>, <code>-</code>, <code>/</code> ou vazio).</span>
+                                </div>
+                                <div style="display:flex;align-items:center;gap:0.4rem;">
+                                    <input type="text" id="cfgInputSeparador" maxlength="3" class="form-input" style="width:70px;text-align:center;font-weight:800;font-size:1.05rem;font-family:monospace;" placeholder=".">
+                                    <button type="button" class="btn btn-secondary" style="padding:0.35rem 0.6rem;font-size:0.78rem;" onclick="document.getElementById('cfgInputSeparador').value='.'">.</button>
+                                    <button type="button" class="btn btn-secondary" style="padding:0.35rem 0.6rem;font-size:0.78rem;" onclick="document.getElementById('cfgInputSeparador').value='-'">-</button>
+                                    <button type="button" class="btn btn-secondary" style="padding:0.35rem 0.6rem;font-size:0.78rem;" onclick="document.getElementById('cfgInputSeparador').value='/'">/</button>
                                 </div>
                             </div>
                         </div>
