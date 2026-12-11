@@ -1,6 +1,6 @@
 {
-  "version": "2.12.17",
+  "version": "2.12.18",
   "date": "2026-12-11",
-  "build": "20261211-0842",
-  "last_change": "Menu lateral WMS: move a aba Estoque para logo abaixo de Visão Geral"
+  "build": "20261211-0932",
+  "last_change": "Visão Geral WMS: unifica regra de ocupação por rua/geral com filial ativa e atualiza dashboard após sync da nuvem"
 }

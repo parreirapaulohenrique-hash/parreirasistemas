@@ -22,17 +22,20 @@ window.WMS3D = (function () {
         return Object.assign(d, JSON.parse(localStorage.getItem('wms_armazem_config' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '{}'));
     }
 
+    function _suf() {
+        return window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    }
+
     function _addresses() {
         if (window.locationsState && window.locationsState.gridData && window.locationsState.gridData.length > 0) {
             return window.locationsState.gridData;
         }
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
-        return JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
+        return JSON.parse(localStorage.getItem('wms_mock_data' + _suf()) || '[]');
     }
 
     // Merge addresses with stock and task data to produce display status
     function _mergeStatus(addrs) {
-        const suf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+        const suf = _suf();
         const estoque = JSON.parse(localStorage.getItem('wms_estoque' + suf) || '[]');
         const tarefas = JSON.parse(localStorage.getItem('wms_tarefas' + suf) || '[]');
         const stockMap = {};
@@ -48,8 +51,8 @@ window.WMS3D = (function () {
                 if (s.qtdMin > 0 && s.qtd < s.qtdMin) return { ...a, _status: 'DESABASTECIDO', _stock: s };
                 return { ...a, _status: 'OCUPADO', _stock: s };
             }
-            // Se o endereço foi importado como OCUPADO (ex: tem produto_vinculado) mas ainda não tem estoque
-            if (st === 'OCUPADO') return { ...a, _status: 'OCUPADO', _stock: null };
+            // Só considera ocupado se houver produto/quantidade vinculada
+            if (st === 'OCUPADO' && (!!a.sku || Number(a.qty || a.qtd || 0) > 0)) return { ...a, _status: 'OCUPADO', _stock: null };
             
             return { ...a, _status: 'LIVRE', _stock: null };
         });

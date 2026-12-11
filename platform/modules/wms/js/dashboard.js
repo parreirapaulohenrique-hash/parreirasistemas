@@ -6,8 +6,9 @@ window.loadDashboardView = function () {
     if (!container) return;
 
     // Data
-    const suf      = window.getTenantSuffix ? window.getTenantSuffix() : '';
-    const receipts  = JSON.parse(localStorage.getItem('wms_receipts' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const suf      = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+    const tenantSuf = window.getTenantSuffix ? window.getTenantSuffix() : '';
+    const receipts  = JSON.parse(localStorage.getItem('wms_receipts' + suf) || localStorage.getItem('wms_receipts' + tenantSuf) || '[]');
     let addresses = [];
     if (window.locationsState && window.locationsState.gridData && window.locationsState.gridData.length > 0) {
         addresses = window.locationsState.gridData;
@@ -81,9 +82,14 @@ window.loadDashboardView = function () {
 
     // ──────────────────────────────────────────────────────────────────────
 
-    // KPIs from merged status
+    // KPIs from merged status (mesma regra para Geral, Resumo e Ocupação por Rua)
+    const isAddressOccupied = (a) => {
+        if (a.status === 'BLOQUEADO') return false;
+        if (stockMap[a.id] && !taskSet.has(a.id)) return true;
+        return a.status === 'OCUPADO' && (!!a.sku || Number(a.qty || a.qtd || 0) > 0);
+    };
     const totalAddresses   = addresses.length;
-    const occupiedAddresses  = addresses.filter(a => stockMap[a.id] && !taskSet.has(a.id)).length;
+    const occupiedAddresses  = addresses.filter(isAddressOccupied).length;
     const blockedAddresses   = addresses.filter(a => a.status === 'BLOQUEADO').length;
     const emptyAddresses     = totalAddresses - occupiedAddresses - blockedAddresses;
     const occupationPct      = totalAddresses > 0 ? Math.round((occupiedAddresses / totalAddresses) * 100) : 0;
@@ -95,13 +101,13 @@ window.loadDashboardView = function () {
     }).length;
 
     // Mock operational data -> REAL DATA
-    const ondas = JSON.parse(localStorage.getItem('wms_ondas' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const ondas = JSON.parse(localStorage.getItem('wms_ondas' + suf) || localStorage.getItem('wms_ondas' + tenantSuf) || '[]');
     const separacoesHoje = ondas.filter(o => {
         const d = new Date(o.created || o.data || new Date().toISOString());
         return d.toLocaleDateString('pt-BR') === today;
     }).length;
 
-    const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + (window.getTenantSuffix ? window.getTenantSuffix() : '')) || '[]');
+    const ajustes = JSON.parse(localStorage.getItem('wms_ajustes' + suf) || localStorage.getItem('wms_ajustes' + tenantSuf) || '[]');
     const divergenciasPendentes = ajustes.filter(a => a.status === 'pendente').length;
 
     // Calculate occupation by street
@@ -110,21 +116,19 @@ window.loadDashboardView = function () {
         const street = a.street || a.rua || (a.id ? a.id.split('-')[0] : 'N/A');
         if (!streetOccupation[street]) streetOccupation[street] = { total: 0, occupied: 0 };
         streetOccupation[street].total++;
-        // Use StockManager data if available for status check, or fallback to address status
-        // Since StockManager.getData() returns addresses with status synced, we can use 'addresses' variable if it came from StockManager
-        if (a.status === 'OCUPADO') streetOccupation[street].occupied++;
+        if (isAddressOccupied(a)) streetOccupation[street].occupied++;
     });
 
     // Generate street bars
     const streetBarsHtml = Object.entries(streetOccupation)
-        .sort(([a], [b]) => a.localeCompare(b))
+        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
         .slice(0, 10)
         .map(([street, data]) => {
             const pct = data.total > 0 ? Math.round((data.occupied / data.total) * 100) : 0;
             const barColor = pct > 85 ? 'var(--accent-danger)' : pct > 60 ? 'var(--accent-warning)' : 'var(--accent-success)';
             return `
                 <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.5rem;">
-                    <span style="width:60px; font-size:0.8rem; color:var(--text-secondary); text-align:right;">Rua ${street}</span>
+                    <span style="min-width:60px; white-space:nowrap; font-size:0.8rem; color:var(--text-secondary); text-align:right;">Rua ${street}</span>
                     <div style="flex:1; background:rgba(255,255,255,0.05); border-radius:4px; height:20px; overflow:hidden;">
                         <div style="width:${pct}%; height:100%; background:${barColor}; border-radius:4px; transition:width 0.5s;"></div>
                     </div>

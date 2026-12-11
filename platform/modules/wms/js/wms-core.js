@@ -313,9 +313,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         if (document.getElementById('view-dashboard') && document.getElementById('view-dashboard').style.display !== 'none') {
                             if (window.WMS3D && window.WMS3D.updateData) {
                                 WMS3D.updateData();
-                                // Note: We do NOT call loadDashboardView() here because it would rebuild the DOM and reset the camera.
-                                // Real-time KPI updates can be added later if needed.
-                            } else if (window.loadDashboardView) {
+                            }
+                            if (window.loadDashboardView && !document.querySelector('#wms3d-canvas-wrap canvas')) {
                                 loadDashboardView();
                             }
                         }
@@ -355,6 +354,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const curView = window.currentWmsView || '';
                     if ((curView === 'est-consulta' || curView === 'est-endereco') && typeof window.loadEstoqueView === 'function') {
                         window.loadEstoqueView(curView);
+                    }
+                    if (document.getElementById('view-dashboard') && document.getElementById('view-dashboard').style.display !== 'none' && window.loadDashboardView && !document.querySelector('#wms3d-canvas-wrap canvas')) {
+                        window.loadDashboardView();
                     }
                 });
             }
