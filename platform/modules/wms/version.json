@@ -1,6 +1,6 @@
 {
-  "version": "2.12.19",
+  "version": "2.12.20",
   "date": "2026-12-11",
-  "build": "20261211-1005",
-  "last_change": "Inventário em lote atômico no Firestore e atualização sem piscadas na Consulta de Estoque"
+  "build": "20261211-1017",
+  "last_change": "Menu lateral WMS em modo sanfona (mantém apenas uma aba aberta por vez)"
 }

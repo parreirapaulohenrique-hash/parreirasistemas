@@ -32,9 +32,12 @@ window.getBranchSuffix = function () {
 // Garante disponibilidade mesmo que haja erro em codigo posterior
 window.toggleSubmenu = function (id) {
     const el = document.getElementById(id);
-    if (el) {
-        el.style.display = (el.style.display === 'flex' || el.style.display === 'block') ? 'none' : 'flex';
-    }
+    if (!el) return;
+    const isOpen = (el.style.display === 'flex' || el.style.display === 'block');
+    document.querySelectorAll('.nav-submenu').forEach(sub => {
+        if (sub.id !== id) sub.style.display = 'none';
+    });
+    el.style.display = isOpen ? 'none' : 'flex';
 };
 
 // --- Auth & Tenant Check ---
