@@ -247,8 +247,21 @@ window.openNovoEnderecoModal = function () {
     if (lP) lP.textContent = (cfg.labels?.predio || 'Prédio') + ' *';
     if (lA) lA.textContent = (cfg.labels?.apto || 'Apartamento') + ' *';
 
+    // Sugere automaticamente o depósito padrão da filial ativa (ex: .RED) a partir dos endereços existentes
+    let defaultDeposito = '';
+    const sampleWithDep = (locationsState.gridData || []).find(x => x.deposito || x.filial);
+    if (sampleWithDep) {
+        defaultDeposito = sampleWithDep.deposito || sampleWithDep.filial || '';
+    } else {
+        const sampleId = (locationsState.gridData || []).find(x => /\.[A-Z]{2,6}$/i.test(x.id || ''));
+        if (sampleId) {
+            const m = String(sampleId.id).match(/(\.[A-Z]{2,6})$/i);
+            if (m) defaultDeposito = m[1].toUpperCase();
+        }
+    }
+
     // Renderizar campos customizados
-    renderCamposCustomizadosNoForm({});
+    renderCamposCustomizadosNoForm(defaultDeposito ? { deposito: defaultDeposito } : {});
 
     const m = document.getElementById('modalEnderecoForm');
     if (m) m.style.display = 'flex';
@@ -310,10 +323,11 @@ function renderCamposCustomizadosNoForm(dadosLoc) {
     area.style.display = 'block';
     grid.innerHTML = campos.map(c => {
         const val = dadosLoc[c.key] != null ? dadosLoc[c.key] : '';
+        const onInp = (c.key === 'deposito' || c.key === 'filial') ? ' oninput="calcularIdEnderecoAuto()"' : '';
         return `
             <div>
                 <label style="font-size:0.73rem;font-weight:700;color:var(--text-secondary);display:block;margin-bottom:0.25rem;text-transform:uppercase;">${c.label}</label>
-                <input type="${c.tipo === 'number' ? 'number' : 'text'}" id="custom_fld_${c.key}" class="form-input" style="width:100%;font-size:0.85rem;" value="${val}">
+                <input type="${c.tipo === 'number' ? 'number' : 'text'}" id="custom_fld_${c.key}" class="form-input" style="width:100%;font-size:0.85rem;" value="${val}"${onInp}>
             </div>
         `;
     }).join('');
@@ -323,14 +337,23 @@ window.calcularIdEnderecoAuto = function (forcar = false) {
     const editId = document.getElementById('endFormEditId')?.value;
     if (editId && !forcar) return; // Não altera ID de endereço já existente a menos que clique em auto
 
-    const r = (document.getElementById('endFormRua')?.value || '').trim();
-    const p = (document.getElementById('endFormPredio')?.value || '').trim();
-    const a = (document.getElementById('endFormApto')?.value || '').trim();
+    const r = (document.getElementById('endFormRua')?.value || '').trim().toUpperCase();
+    const p = (document.getElementById('endFormPredio')?.value || '').trim().toUpperCase();
+    const a = (document.getElementById('endFormApto')?.value || '').trim().toUpperCase();
+    const dep = (document.getElementById('custom_fld_deposito')?.value || '').trim().toUpperCase();
 
     if (r && p && a) {
-        const rPad = r.length === 1 ? '0' + r : r;
-        const pPad = p.length === 1 ? '0' + p : p;
-        document.getElementById('endFormId').value = `${rPad}-${pPad}-${a}`;
+        const temFormatoPontoOuLetra = /[.\-A-Za-z]/.test(r + p + a + dep);
+        if (temFormatoPontoOuLetra || dep) {
+            const rSep = (r && !/[.\-]$/.test(r)) ? '.' : '';
+            const pSep = (p && a && !/[.\-A-Za-z]$/.test(p) && !/^[.\-]/.test(a)) ? '.' : '';
+            const dSep = (dep && !/^[.\-]/.test(dep)) ? '.' : '';
+            document.getElementById('endFormId').value = `${r}${rSep}${p}${pSep}${a}${dep ? dSep + dep : ''}`;
+        } else {
+            const rPad = r.length === 1 ? '0' + r : r;
+            const pPad = p.length === 1 ? '0' + p : p;
+            document.getElementById('endFormId').value = `${rPad}-${pPad}-${a}`;
+        }
     }
 };
 
