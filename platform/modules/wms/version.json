@@ -1,6 +1,6 @@
 {
-  "version": "2.12.23",
+  "version": "2.12.24",
   "date": "2026-12-11",
-  "build": "20261211-1050",
-  "last_change": "Configuração do separador de concatenação de endereços em Campos & Nomenclatura"
+  "build": "20261211-1058",
+  "last_change": "Tecla Enter ativa filtros e pesquisas como padrão em todas as telas do WMS"
 }

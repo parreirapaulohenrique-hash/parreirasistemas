@@ -71,6 +71,40 @@ window.toggleSubmenu = function (id) {
     document.addEventListener('change', (e) => forceUppercase(e.target), true);
 })();
 
+// --- Ativar filtros/pesquisas com a tecla ENTER em todas as telas do WMS ---
+(function () {
+    const FILTER_BTN_RE = /filtrar|buscar|pesquisar|filtergrid|filterestoque|filter|search/i;
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const el = e.target;
+        if (!el || el.tagName !== 'INPUT') return;
+        const type = (el.type || 'text').toLowerCase();
+        if (['button', 'submit', 'checkbox', 'radio', 'file', 'hidden'].includes(type)) return;
+
+        // Procura botão de filtro/pesquisa no mesmo bloco/container (até 4 níveis acima)
+        let node = el.parentElement;
+        for (let depth = 0; depth < 4 && node && node !== document.body; depth++, node = node.parentElement) {
+            const btns = node.querySelectorAll('button');
+            for (const btn of btns) {
+                if (btn.disabled || btn.offsetParent === null) continue;
+                const sig = `${btn.getAttribute('onclick') || ''} ${btn.textContent || ''}`;
+                if (FILTER_BTN_RE.test(sig)) {
+                    e.preventDefault();
+                    btn.click();
+                    return;
+                }
+            }
+            if (node.classList && (node.classList.contains('card-body') || node.classList.contains('card'))) break;
+        }
+
+        // Fallback para filtros ao vivo (colunas de grid / oninput)
+        if (el.closest('.wms-col-filter-row') || el.hasAttribute('oninput') || /^filter/i.test(el.id || '')) {
+            e.preventDefault();
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    });
+})();
+
 // --- Auth & Tenant Check ---
 document.addEventListener('DOMContentLoaded', async () => {
     const savedUser = localStorage.getItem('logged_user');
