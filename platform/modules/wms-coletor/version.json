@@ -1,5 +1,5 @@
 {
-  "version": "3.23.33",
-  "build": 184,
-  "last_change": "2026-12-10: Ajusta placeholder e flex do campo Endereço no Inventário para não cortar texto"
+  "version": "3.23.34",
+  "build": 185,
+  "last_change": "2026-12-11: Remove imediatamente endereços enviados do Inventário em Andamento, bloqueia duplo envio e envia em batch atômico"
 }

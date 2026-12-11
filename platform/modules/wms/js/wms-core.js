@@ -318,7 +318,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 loadDashboardView();
                             }
                         }
-                    }, 600);
+                    }, 1200);
                 });
                 window.wmsEnderecosSyncUnsubscribe = unsub;
             } catch (e) {

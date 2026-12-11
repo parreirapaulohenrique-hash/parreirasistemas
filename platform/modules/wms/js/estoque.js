@@ -216,6 +216,26 @@ function renderConsultaEstoque(container) {
     const stock = getMockStock();
     const skusUnicos = new Set(stock.map(p => p.sku)).size;
 
+    // Se a tabela já está montada na tela, atualiza apenas dados e cards sem reconstruir o HTML (evita piscadas)
+    if (container && container.querySelector('#est-table') && container.querySelector('#est-tbody')) {
+        const lbl = document.getElementById('est-count-label');
+        const cSkus = document.getElementById('est-card-skus');
+        const cSaldo = document.getElementById('est-card-saldo');
+        const cDisp = document.getElementById('est-card-disp');
+        const cQuar = document.getElementById('est-card-quar');
+        const cBloq = document.getElementById('est-card-bloq');
+        if (lbl) lbl.textContent = `${stock.length} registros`;
+        if (cSkus) cSkus.textContent = skusUnicos;
+        if (cSaldo) cSaldo.textContent = stock.reduce((s, p) => s + p.saldo, 0).toLocaleString('pt-BR');
+        if (cDisp) cDisp.textContent = stock.filter(p => p.status === 'DISPONÍVEL').length;
+        if (cQuar) cQuar.textContent = stock.filter(p => p.status === 'QUARENTENA').length;
+        if (cBloq) cBloq.textContent = stock.filter(p => p.status === 'BLOQUEADO').length;
+        window._estoqueData = stock;
+        filterEstoque();
+        _enriquecerEstoqueComErp(stock);
+        return;
+    }
+
     container.innerHTML = `
         <div class="card" style="margin-bottom:1.5rem;">
             <div class="card-header">

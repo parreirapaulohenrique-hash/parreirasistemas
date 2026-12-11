@@ -650,6 +650,173 @@ window.WmsStore = (function () {
         }
     }
 
+    /** Grava um lote inteiro de endereços inventariados em batch (1 única escrita em nuvem por lote) */
+    async function salvarLoteInventariado(lote, operador = 'Operador') {
+        if (!Array.isArray(lote) || !lote.length) return { sucesso: true, cloudSynced: true, enviados: 0 };
+        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        const timestampNow = new Date().toISOString();
+        const empId = (window.WmsFilial && window.WmsFilial.getEmpId) ? window.WmsFilial.getEmpId() : 1;
+
+        // Prepara lista plana normalizada
+        const flat = [];
+        for (const reg of lote) {
+            const endNorm = String(reg.endereco || '').trim().toUpperCase();
+            if (!endNorm) continue;
+            for (const it of (reg.itens || [])) {
+                const sku = String(it.referencia || it.sku || it.codigoFab || it.codigoErp || '').trim();
+                if (!sku) continue;
+                flat.push({
+                    endNorm,
+                    sku,
+                    desc: it.descricao || it.desc || sku,
+                    unit: it.un || it.unidade || 'UN',
+                    qty: Number(it.quantidade) || 0,
+                    lote: it.lote || ''
+                });
+            }
+        }
+        if (!flat.length) return { sucesso: true, cloudSynced: true, enviados: 0 };
+
+        // 1. Atualiza wms_mock_data local em memória uma única vez
+        try {
+            const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
+            const isArr = Array.isArray(rawMock);
+            const addrs = isArr ? rawMock : (rawMock.addresses || []);
+            const addrMap = new Map();
+            addrs.forEach(a => addrMap.set((a.id || a.address || a.codigo || '').trim().toUpperCase(), a));
+
+            for (const item of flat) {
+                let addr = addrMap.get(item.endNorm);
+                if (!addr && item.qty > 0) {
+                    addr = { id: item.endNorm, address: item.endNorm, status: 'LIVRE' };
+                    addrs.push(addr);
+                    addrMap.set(item.endNorm, addr);
+                }
+                if (addr) {
+                    const prevQty = (addr.status === 'OCUPADO' && String(addr.sku || '') === item.sku) ? Number(addr.qty || 0) : 0;
+                    addr.status = item.qty > 0 ? 'OCUPADO' : 'LIVRE';
+                    if (item.qty > 0) {
+                        addr.sku = item.sku;
+                        addr.product = item.desc;
+                        addr.descricao = item.desc;
+                        addr.qty = item.qty;
+                        addr.unit = item.unit;
+                        addr.lote = item.lote || addr.lote || `INV-${new Date().getFullYear()}`;
+                    } else {
+                        delete addr.sku;
+                        delete addr.product;
+                        delete addr.descricao;
+                        addr.qty = 0;
+                    }
+                    if (window.StockManager) {
+                        window.StockManager.logTransaction('AJUSTE', item.sku, item.qty - prevQty, 'INVENTARIO', `Inventário no endereço ${item.endNorm} (${prevQty} → ${item.qty})`);
+                    }
+                }
+            }
+            localStorage.setItem('wms_mock_data' + suf, JSON.stringify(isArr ? addrs : { addresses: addrs }));
+        } catch (errMock) {
+            console.warn('[WmsStore] Erro ao atualizar cache wms_mock_data local em lote:', errMock);
+        }
+
+        // 2. Atualiza wms_estoque local uma única vez
+        try {
+            const estoque = JSON.parse(localStorage.getItem('wms_estoque' + suf) || '[]');
+            for (const item of flat) {
+                const itemEst = estoque.find(e => (e.endereco || '').toUpperCase() === item.endNorm && e.sku === item.sku);
+                if (itemEst) {
+                    itemEst.qtd = item.qty;
+                } else if (item.qty > 0) {
+                    estoque.push({ sku: item.sku, desc: item.desc, endereco: item.endNorm, qtd: item.qty, lote: item.lote, status: 'NORMAL' });
+                }
+            }
+            localStorage.setItem('wms_estoque' + suf, JSON.stringify(estoque));
+        } catch (_) { }
+
+        // 3. Atualiza wms_inventario_logs local uma única vez
+        try {
+            const histKey = 'wms_inventario_logs' + suf;
+            let logs = JSON.parse(localStorage.getItem(histKey) || '[]');
+            for (const item of flat) {
+                logs = logs.filter(l => !((l.endereco || '').toUpperCase() === item.endNorm && String(l.sku || '') === item.sku));
+                logs.unshift({
+                    data: timestampNow,
+                    endereco: item.endNorm,
+                    sku: item.sku,
+                    descricao: item.desc,
+                    quantidade: item.qty,
+                    operador: operador
+                });
+            }
+            if (logs.length > 500) logs.length = 500;
+            localStorage.setItem(histKey, JSON.stringify(logs));
+        } catch (_) { }
+
+        // 4. Reconcilia cada SKU único no catálogo ERP
+        if (window.WmsErpCatalog && typeof window.WmsErpCatalog.reconciliarSkuSemEndereco === 'function') {
+            const uniqueSkus = [...new Set(flat.map(i => i.sku))];
+            for (const sku of uniqueSkus) {
+                window.WmsErpCatalog.reconciliarSkuSemEndereco(sku).catch(() => { });
+            }
+        }
+
+        // 5. Persistência em lote atômico no Firestore (2 ops por item => máx 200 itens por batch)
+        try {
+            const tid = _tid();
+            const db = _db();
+            const endCol = _enderecosCol(tid);
+            const invCol = db.collection('tenants').doc(tid).collection('inventarios');
+            const CHUNK = 200;
+
+            for (let i = 0; i < flat.length; i += CHUNK) {
+                const slice = flat.slice(i, i + CHUNK);
+                const batch = db.batch();
+                for (const item of slice) {
+                    const docId = item.endNorm.replace(/[\/\.#\$\[\]]/g, '_');
+                    const endUpdate = {
+                        id: item.endNorm,
+                        status: item.qty > 0 ? 'OCUPADO' : 'LIVRE',
+                        atualizadoEm: TS(),
+                        ultimoInventario: timestampNow,
+                        inventariadoPor: operador
+                    };
+                    if (item.qty > 0) {
+                        endUpdate.sku = item.sku;
+                        endUpdate.produto = item.desc;
+                        endUpdate.descricao = item.desc;
+                        endUpdate.qty = item.qty;
+                        endUpdate.quantidade = item.qty;
+                        endUpdate.unit = item.unit;
+                    } else {
+                        endUpdate.sku = null;
+                        endUpdate.produto = null;
+                        endUpdate.descricao = null;
+                        endUpdate.qty = 0;
+                        endUpdate.quantidade = 0;
+                    }
+                    batch.set(endCol.doc(docId), endUpdate, { merge: true });
+                    batch.set(invCol.doc(), {
+                        data: timestampNow,
+                        endereco: item.endNorm,
+                        sku: item.sku,
+                        descricao: item.desc,
+                        quantidade: item.qty,
+                        operador: operador,
+                        empId,
+                        criadoEm: TS(),
+                        tenantId: tid
+                    });
+                }
+                await batch.commit();
+            }
+
+            console.log(`☁️ [WmsStore] Lote de ${flat.length} item(ns) sincronizado em batch no Firestore!`);
+            return { sucesso: true, cloudSynced: true, enviados: flat.length };
+        } catch (fsErr) {
+            console.warn('[WmsStore] Falha ao sincronizar lote no Firestore (salvo localmente):', fsErr.message);
+            return { sucesso: true, cloudSynced: false, cloudError: fsErr.message, enviados: flat.length };
+        }
+    }
+
     /** Estorna/desfaz um item inventariado incorretamente (Local + Firestore) e reconcilia SEM ENDEREÇO */
     async function estornarItemInventariado(endereco, sku, quantidade, dataIso) {
         const endNorm = (endereco || '').trim().toUpperCase();
@@ -1195,6 +1362,7 @@ window.WmsStore = (function () {
         getRegrasArmazenagem,
         validarAlocacaoArmazenagem,
         salvarItemInventariado,
+        salvarLoteInventariado,
         estornarItemInventariado,
         criarTarefaInventario,
         listarTarefasInventario,

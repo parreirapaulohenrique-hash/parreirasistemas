@@ -16,6 +16,8 @@ window.ColetorInventario = (function () {
     let _ultimoProdutoIdentificado = null;
     let _tarefasCache = null;
     let _tarefaAtiva = null;
+    let _enviandoLote = false;
+    let _enviandoResumo = '';
 
     function _loteKey() {
         const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
@@ -639,9 +641,20 @@ window.ColetorInventario = (function () {
 
     function _renderLotePendente() {
         const lote = _getLote();
-        if (!lote.length) return '';
+        const bannerEnviando = _enviandoLote ? `
+            <div class="m-card" style="margin-bottom:.75rem;border-left:3px solid #38bdf8;background:rgba(56,189,248,.1);">
+                <div style="display:flex;align-items:center;gap:.5rem;color:#38bdf8;font-weight:700;font-size:.84rem;">
+                    <span class="material-icons-round" style="font-size:1.1rem;">cloud_sync</span>
+                    <span>Enviando ${_enviandoResumo || 'inventário'} para o WMS...</span>
+                </div>
+                <div style="font-size:.72rem;color:var(--text-secondary);margin-top:.25rem;">
+                    Os endereços enviados já foram removidos da fila. Você pode continuar bipando novos endereços.
+                </div>
+            </div>
+        ` : '';
+        if (!lote.length) return bannerEnviando;
         const totalPecas = lote.reduce((s, reg) => s + (reg.itens || []).reduce((a, i) => a + Number(i.quantidade || 0), 0), 0);
-        return `
+        return bannerEnviando + `
             <div class="m-card" style="margin-bottom:.75rem;border-left:3px solid #10b981;background:rgba(16,185,129,.06);">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
                     <strong style="font-size:.85rem;color:#10b981;">📦 Inventário em Andamento (${lote.length} end. · ${totalPecas} un)</strong>
@@ -682,6 +695,10 @@ window.ColetorInventario = (function () {
     }
 
     async function finalizarInventarioCompleto() {
+        if (_enviandoLote) {
+            showToast('Envio anterior ainda em andamento, aguarde...', 'info');
+            return;
+        }
         const lote = _getLote();
         if (!lote.length) {
             showToast('Nenhum endereço contado para finalizar.', 'warning');
@@ -693,44 +710,66 @@ window.ColetorInventario = (function () {
         const user = JSON.parse(localStorage.getItem('logged_user') || '{"nome":"Operador Coletor"}');
         const opNome = user.nome || user.login || 'Operador';
 
+        // Remove imediatamente os endereços enviados da fila para não reenviar nem duplicar na tela
+        const loteParaEnviar = [...lote];
+        _saveLote([]);
+        _enviandoLote = true;
+        _enviandoResumo = `${loteParaEnviar.length} endereço(s) · ${totalPecas} un`;
+        render();
+
         let enviados = 0;
         let erroNuvem = '';
-        for (const reg of lote) {
-            for (const it of (reg.itens || [])) {
-                if (window.WmsStore && window.WmsStore.salvarItemInventariado) {
-                    const res = await window.WmsStore.salvarItemInventariado(reg.endereco, it, it.quantidade, opNome);
-                    if (res && res.cloudSynced === false && res.cloudError) erroNuvem = res.cloudError;
-                    else enviados++;
-                } else if (window.StockManager) {
-                    window.StockManager.add(it.sku, it.quantidade, reg.endereco, it.descricao, 'UN', 'INVENTARIO-WMS');
-                    enviados++;
+        try {
+            if (window.WmsStore && typeof window.WmsStore.salvarLoteInventariado === 'function') {
+                const res = await window.WmsStore.salvarLoteInventariado(loteParaEnviar, opNome);
+                enviados = (res && res.enviados) || 0;
+                if (res && res.cloudSynced === false && res.cloudError) erroNuvem = res.cloudError;
+            } else {
+                for (const reg of loteParaEnviar) {
+                    for (const it of (reg.itens || [])) {
+                        if (window.WmsStore && window.WmsStore.salvarItemInventariado) {
+                            const res = await window.WmsStore.salvarItemInventariado(reg.endereco, it, it.quantidade, opNome);
+                            if (res && res.cloudSynced === false && res.cloudError) erroNuvem = res.cloudError;
+                            else enviados++;
+                        } else if (window.StockManager) {
+                            window.StockManager.add(it.sku, it.quantidade, reg.endereco, it.descricao, 'UN', 'INVENTARIO-WMS');
+                            enviados++;
+                        }
+                    }
                 }
             }
+
+            if (_tarefaAtiva && window.WmsStore && window.WmsStore.atualizarTarefaInventario) {
+                const contadosSet = new Set(loteParaEnviar.map(x => String(x.endereco || '').toUpperCase()));
+                const endsAtualizados = (_tarefaAtiva.enderecos || []).map(e => {
+                    if (contadosSet.has(String(e.endereco || '').toUpperCase())) {
+                        return { ...e, status: 'CONTADO', contadoEm: new Date().toISOString(), operador: opNome };
+                    }
+                    return e;
+                });
+                const totalContados = endsAtualizados.filter(e => e.status !== 'PENDENTE').length;
+                const concluiu = totalContados >= endsAtualizados.length;
+                await window.WmsStore.atualizarTarefaInventario(_tarefaAtiva.id, {
+                    enderecos: endsAtualizados,
+                    contados: totalContados,
+                    status: concluiu ? 'FINALIZADA' : 'EM_ANDAMENTO',
+                    ...(concluiu ? { finalizadoEm: new Date().toISOString(), finalizadoPor: opNome } : {})
+                });
+                _tarefaAtiva = null;
+                _tarefasCache = null;
+            }
+        } catch (err) {
+            erroNuvem = err && err.message ? err.message : 'Erro inesperado ao enviar lote';
+        } finally {
+            _enviandoLote = false;
+            _enviandoResumo = '';
         }
 
-        if (_tarefaAtiva && window.WmsStore && window.WmsStore.atualizarTarefaInventario) {
-            const contadosSet = new Set(lote.map(x => String(x.endereco || '').toUpperCase()));
-            const endsAtualizados = (_tarefaAtiva.enderecos || []).map(e => {
-                if (contadosSet.has(String(e.endereco || '').toUpperCase())) {
-                    return { ...e, status: 'CONTADO', contadoEm: new Date().toISOString(), operador: opNome };
-                }
-                return e;
-            });
-            const totalContados = endsAtualizados.filter(e => e.status !== 'PENDENTE').length;
-            const concluiu = totalContados >= endsAtualizados.length;
-            await window.WmsStore.atualizarTarefaInventario(_tarefaAtiva.id, {
-                enderecos: endsAtualizados,
-                contados: totalContados,
-                status: concluiu ? 'FINALIZADA' : 'EM_ANDAMENTO',
-                ...(concluiu ? { finalizadoEm: new Date().toISOString(), finalizadoPor: opNome } : {})
-            });
-            _tarefaAtiva = null;
-            _tarefasCache = null;
-        }
-
-        _saveLote([]);
         if (erroNuvem) {
-            showToast(`⚠ Salvo local, mas falhou nuvem em algum item: ${erroNuvem}`, 'warning');
+            // Devolve o lote para a fila apenas se falhou a nuvem, preservando eventuais novos endereços bipados
+            const atuais = _getLote();
+            _saveLote([...loteParaEnviar, ...atuais]);
+            showToast(`⚠ Falha ao enviar para a nuvem: ${erroNuvem}`, 'warning');
         } else {
             if (window.Feedback) window.Feedback.beep('success');
             showToast(`✅ Inventário finalizado e enviado ao WMS! (${enviados} item(ns))`, 'success');
