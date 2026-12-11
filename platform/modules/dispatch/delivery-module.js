@@ -362,6 +362,16 @@ const DeliveryModule = {
 
         const pending = this.getPendingDeliveries('carro');
 
+        // Exibe botão "Zerar Pendentes" apenas para gestores/operadores quando houver pendências
+        const btnZerar = document.getElementById('btnZerarCarroPendentes');
+        if (btnZerar) {
+            let loggedUser = Utils.getStorage('logged_user');
+            if (Array.isArray(loggedUser)) loggedUser = loggedUser[0];
+            const userRole = (loggedUser?.role || '').toLowerCase();
+            const isDriver = userRole === 'motoboy' || userRole === 'motorista';
+            btnZerar.style.display = (!isDriver && pending.length > 0) ? 'inline-flex' : 'none';
+        }
+
         if (pending.length === 0) {
             container.innerHTML = `
                 <div style="text-align: center; padding: 3rem; color: var(--text-secondary);">
@@ -1698,6 +1708,80 @@ const DeliveryModule = {
             pendentes,
             taxaSucesso: total > 0 ? ((entregues / total) * 100).toFixed(1) : 0
         };
+    },
+
+    /**
+     * Zera todas as entregas pendentes de um tipo (ex.: 'carro') em lote (v3.25.15)
+     * Marca como 'entregue' mantendo os registros no histórico sem inflar Entregues Hoje.
+     */
+    async clearPendingDeliveries(type = 'carro') {
+        const typeNorm = String(type || 'carro').toLowerCase();
+        const typeLabel = typeNorm === 'moto' ? 'Moto Entrega' : 'Carro Entrega';
+        const dispatches = Utils.getStorage('dispatches') || [];
+
+        const targetIndices = [];
+        dispatches.forEach((d, idx) => {
+            const dType = (d.deliveryType || '').toLowerCase();
+            const dStatus = (d.deliveryStatus || d.status || '').toLowerCase();
+            if (dType === typeNorm && (dStatus === 'em_entrega' || dStatus === 'despachado_entrega')) {
+                targetIndices.push(idx);
+            }
+        });
+
+        if (targetIndices.length === 0) {
+            showToast(`ℹ️ Não há entregas pendentes em ${typeLabel}.`);
+            return 0;
+        }
+
+        const ok = confirm(
+            `⚠️ Deseja encerrar e zerar todas as ${targetIndices.length} entregas pendentes de ${typeLabel}?\n\n` +
+            `Os despachos permanecerão salvos no histórico geral, apenas deixando de aparecer como pendentes para iniciar o controle do zero.`
+        );
+        if (!ok) return 0;
+
+        const nowIso = new Date().toISOString();
+        const updatedDocs = [];
+        targetIndices.forEach(idx => {
+            dispatches[idx].deliveryStatus = 'entregue';
+            dispatches[idx].deliveryCompletedAt = nowIso;
+            dispatches[idx].deliveryBatchCleared = true;
+            updatedDocs.push(dispatches[idx]);
+        });
+
+        Utils.saveRaw('dispatches', JSON.stringify(dispatches));
+
+        // Sincroniza em lote com a subcoleção dispatches_db no Firestore (máx. 400 por batch)
+        if (window.db && Utils.Cloud && Utils.Cloud.hasTenant()) {
+            try {
+                const colRef = window.db.collection('tenants').doc(Utils.Cloud.tenantId).collection('dispatches_db');
+                for (let i = 0; i < updatedDocs.length; i += 400) {
+                    const chunk = updatedDocs.slice(i, i + 400);
+                    const batch = window.db.batch();
+                    chunk.forEach(docData => {
+                        batch.set(colRef.doc(String(docData.id)), {
+                            deliveryStatus: 'entregue',
+                            deliveryCompletedAt: nowIso,
+                            deliveryBatchCleared: true
+                        }, { merge: true });
+                    });
+                    await batch.commit();
+                }
+            } catch (e) {
+                console.warn('[DeliveryModule] Falha ao sincronizar baixa em lote no dispatches_db:', e);
+            }
+        }
+
+        this.addDeliveryLog({
+            type: typeNorm,
+            action: 'zerar_pendentes_lote',
+            count: updatedDocs.length,
+            timestamp: nowIso
+        });
+
+        showToast(`✅ ${updatedDocs.length} entregas de ${typeLabel} zeradas com sucesso!`);
+        this.renderMotoEntregas();
+        this.renderCarroEntregas();
+        return updatedDocs.length;
     }
 };
 
