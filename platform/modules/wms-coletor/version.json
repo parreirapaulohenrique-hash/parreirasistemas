@@ -1,5 +1,5 @@
 {
-  "version": "3.23.36",
-  "build": 187,
-  "last_change": "2026-12-11: Reconhece endereço cadastrado mesmo com variação de separador entre Prédio e Apto (ex: 1.1A4.4.RED vs 1.1A.4.4.RED)"
+  "version": "3.23.37",
+  "build": 188,
+  "last_change": "2026-12-11: Mantém apenas busca exata de endereço cadastrado no coletor (sem tolerância por aproximação)"
 }

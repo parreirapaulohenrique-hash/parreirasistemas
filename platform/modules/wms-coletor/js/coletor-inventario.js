@@ -244,14 +244,11 @@ window.ColetorInventario = (function () {
     function _resolverEnderecoCadastrado(end) {
         const endNorm = (end || '').trim().toUpperCase();
         if (!endNorm) return null;
-        const endCompact = endNorm.replace(/[.\-_]/g, '');
         const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
         const buscarLista = (lista, getId) => {
             if (!Array.isArray(lista)) return null;
             const exact = lista.find(x => String(getId(x) || '').trim().toUpperCase() === endNorm);
-            if (exact) return String(getId(exact) || '').trim().toUpperCase();
-            const fuzzy = lista.find(x => String(getId(x) || '').trim().toUpperCase().replace(/[.\-_]/g, '') === endCompact);
-            return fuzzy ? String(getId(fuzzy) || '').trim().toUpperCase() : null;
+            return exact ? String(getId(exact) || '').trim().toUpperCase() : null;
         };
         try {
             const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
