@@ -47,13 +47,27 @@ window.getEnderecamentoConfig = function () {
             predio: 'Prédio',
             apto: 'Apto'
         },
-        separador: '.',
+        separadores: {
+            ruaPredio: '.',
+            predioApto: '.',
+            aptoDeposito: '.'
+        },
         camposCustomizados: [
             { id: 'c_deposito', key: 'deposito', label: 'Depósito', tipo: 'text', naTabela: true, naEtiqueta: false },
             { id: 'c_area', key: 'area', label: 'Área', tipo: 'text', naTabela: true, naEtiqueta: false }
         ]
     };
 };
+
+function _getSeparadoresConfig(cfg) {
+    const fallback = (cfg && cfg.separador !== undefined && cfg.separador !== null) ? String(cfg.separador) : '.';
+    const s = (cfg && cfg.separadores) || {};
+    return {
+        ruaPredio: (s.ruaPredio !== undefined && s.ruaPredio !== null) ? String(s.ruaPredio) : fallback,
+        predioApto: (s.predioApto !== undefined && s.predioApto !== null) ? String(s.predioApto) : fallback,
+        aptoDeposito: (s.aptoDeposito !== undefined && s.aptoDeposito !== null) ? String(s.aptoDeposito) : fallback
+    };
+}
 
 window.saveEnderecamentoConfig = function (cfg) {
     try {
@@ -87,15 +101,21 @@ window.openCamposConfigModal = function () {
     const inpRua = document.getElementById('cfgInputLabelRua');
     const inpPredio = document.getElementById('cfgInputLabelPredio');
     const inpApto = document.getElementById('cfgInputLabelApto');
-    const inpSep = document.getElementById('cfgInputSeparador');
+    const seps = _getSeparadoresConfig(cfg);
+    const inpSepRP = document.getElementById('cfgSepRuaPredio');
+    const inpSepPA = document.getElementById('cfgSepPredioApto');
+    const inpSepAD = document.getElementById('cfgSepAptoDeposito');
 
     if (inpRua) inpRua.value = cfg.labels?.rua || 'Rua';
     if (inpPredio) inpPredio.value = cfg.labels?.predio || 'Prédio';
     if (inpApto) inpApto.value = cfg.labels?.apto || 'Apto';
-    if (inpSep) inpSep.value = (cfg.separador !== undefined && cfg.separador !== null) ? cfg.separador : '.';
+    if (inpSepRP) inpSepRP.value = seps.ruaPredio;
+    if (inpSepPA) inpSepPA.value = seps.predioApto;
+    if (inpSepAD) inpSepAD.value = seps.aptoDeposito;
 
     renderCamposCustomizadosTable();
     atualizarPreviaEtiquetaConfig();
+    if (window.atualizarPreviaSeparadoresConfig) window.atualizarPreviaSeparadoresConfig();
 
     const m = document.getElementById('modalCamposConfig');
     if (m) m.style.display = 'flex';
@@ -118,6 +138,32 @@ window.atualizarPreviaEtiquetaConfig = function () {
     if (elR) elR.textContent = (rVal || 'Rua').toUpperCase();
     if (elP) elP.textContent = (pVal || 'Prédio').toUpperCase();
     if (elA) elA.textContent = (aVal || 'Apto').toUpperCase();
+    if (window.atualizarPreviaSeparadoresConfig) window.atualizarPreviaSeparadoresConfig();
+};
+
+window.setSepConfigInput = function (inputId, val) {
+    const el = document.getElementById(inputId);
+    if (el) {
+        el.value = val;
+        window.atualizarPreviaSeparadoresConfig();
+    }
+};
+
+window.atualizarPreviaSeparadoresConfig = function () {
+    const sRP = document.getElementById('cfgSepRuaPredio')?.value ?? '.';
+    const sPA = document.getElementById('cfgSepPredioApto')?.value ?? '.';
+    const sAD = document.getElementById('cfgSepAptoDeposito')?.value ?? '.';
+    const rLbl = (document.getElementById('cfgInputLabelRua')?.value || 'Rua').trim();
+    const pLbl = (document.getElementById('cfgInputLabelPredio')?.value || 'Prédio').trim();
+    const aLbl = (document.getElementById('cfgInputLabelApto')?.value || 'Apto').trim();
+    const lbl1 = document.getElementById('cfgSepLbl1');
+    const lbl2 = document.getElementById('cfgSepLbl2');
+    const lbl3 = document.getElementById('cfgSepLbl3');
+    if (lbl1) lbl1.textContent = `${rLbl} → ${pLbl}`;
+    if (lbl2) lbl2.textContent = `${pLbl} → ${aLbl}`;
+    if (lbl3) lbl3.textContent = `${aLbl} → Depósito`;
+    const prev = document.getElementById('cfgSepPreviewCode');
+    if (prev) prev.textContent = `1${sRP}1A${sPA}4.4${sAD}RED`;
 };
 
 window.renderCamposCustomizadosTable = function () {
@@ -194,8 +240,9 @@ window.salvarConfigCamposModal = function () {
     const ruaLbl = (document.getElementById('cfgInputLabelRua')?.value || 'Rua').trim();
     const predioLbl = (document.getElementById('cfgInputLabelPredio')?.value || 'Prédio').trim();
     const aptoLbl = (document.getElementById('cfgInputLabelApto')?.value || 'Apto').trim();
-    const sepRaw = document.getElementById('cfgInputSeparador')?.value;
-    const separador = (sepRaw !== undefined && sepRaw !== null) ? sepRaw.trim() : '.';
+    const sRP = (document.getElementById('cfgSepRuaPredio')?.value ?? '.').trim();
+    const sPA = (document.getElementById('cfgSepPredioApto')?.value ?? '.').trim();
+    const sAD = (document.getElementById('cfgSepAptoDeposito')?.value ?? '.').trim();
 
     const novaCfg = {
         labels: {
@@ -203,7 +250,11 @@ window.salvarConfigCamposModal = function () {
             predio: predioLbl || 'Prédio',
             apto: aptoLbl || 'Apto'
         },
-        separador,
+        separadores: {
+            ruaPredio: sRP,
+            predioApto: sPA,
+            aptoDeposito: sAD
+        },
         camposCustomizados: _tempCamposCustomizados
     };
 
@@ -350,31 +401,19 @@ window.calcularIdEnderecoAuto = function (forcar = false) {
 
     if (r && p && a) {
         const cfg = window.getEnderecamentoConfig();
-        const sep = (cfg.separador !== undefined && cfg.separador !== null) ? String(cfg.separador) : '.';
-        const partes = [r, p, a, dep].filter(Boolean);
-        if (sep) {
+        const seps = _getSeparadoresConfig(cfg);
+        const joinPair = (left, sep, right) => {
+            if (!right) return left;
+            if (!sep) return left + right;
             const esc = sep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const clean = partes.map((pt, i) => {
-                let s = pt;
-                if (i > 0) s = s.replace(new RegExp('^' + esc + '+'), '');
-                if (i < partes.length - 1) s = s.replace(new RegExp(esc + '+$'), '');
-                return s;
-            }).filter(Boolean);
-            // Mantém compatibilidade com padrão Prédio+Apto sem separador quando Prédio termina em letra (ex: 1A + 4.4 => 1.1A4.4.RED)
-            let joined = '';
-            for (let i = 0; i < clean.length; i++) {
-                if (i > 0) {
-                    const prev = clean[i - 1];
-                    const curr = clean[i];
-                    const isPredioLetraParaApto = (i === 2 && /[A-Za-z]$/.test(prev) && /^\d/.test(curr));
-                    if (!isPredioLetraParaApto) joined += sep;
-                }
-                joined += clean[i];
-            }
-            document.getElementById('endFormId').value = joined;
-        } else {
-            document.getElementById('endFormId').value = partes.join('');
-        }
+            const lClean = left.replace(new RegExp(esc + '+$'), '');
+            const rClean = right.replace(new RegExp('^' + esc + '+'), '');
+            return lClean + sep + rClean;
+        };
+        let res = joinPair(r, seps.ruaPredio, p);
+        res = joinPair(res, seps.predioApto, a);
+        if (dep) res = joinPair(res, seps.aptoDeposito, dep);
+        document.getElementById('endFormId').value = res;
     }
 };
 
@@ -539,16 +578,47 @@ window.loadLocationsView = async function () {
                                     <span style="font-size:0.7rem;color:var(--text-secondary);margin-top:2px;display:block;">Ex: Apto, Nível, Vão</span>
                                 </div>
                             </div>
-                            <div style="margin-top:1rem;background:rgba(255,255,255,0.03);border:1px solid var(--border-color);border-radius:8px;padding:0.85rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
-                                <div style="flex:1;min-width:220px;">
-                                    <label style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);display:block;margin-bottom:0.25rem;text-transform:uppercase;">Separador da Concatenação do Endereço</label>
-                                    <span style="font-size:0.72rem;color:var(--text-secondary);display:block;">Caractere usado automaticamente entre Rua, Prédio, Apto e Depósito ao gerar o código (ex.: <code>.</code>, <code>-</code>, <code>/</code> ou vazio).</span>
+                            <div style="margin-top:1rem;background:rgba(255,255,255,0.03);border:1px solid var(--border-color);border-radius:8px;padding:0.9rem;">
+                                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
+                                    <div>
+                                        <label style="font-size:0.75rem;font-weight:700;color:var(--text-secondary);display:block;text-transform:uppercase;">Separadores da Concatenação (entre cada campo)</label>
+                                        <span style="font-size:0.72rem;color:var(--text-secondary);">Escolha o caractere entre cada par de campos ou clique em <strong>Sem</strong> para concatenar direto sem separador.</span>
+                                    </div>
+                                    <div style="font-size:0.78rem;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);padding:0.3rem 0.65rem;border-radius:6px;color:#38bdf8;">
+                                        Prévia: <strong id="cfgSepPreviewCode" style="font-family:monospace;color:white;">1.1A.4.4.RED</strong>
+                                    </div>
                                 </div>
-                                <div style="display:flex;align-items:center;gap:0.4rem;">
-                                    <input type="text" id="cfgInputSeparador" maxlength="3" class="form-input" style="width:70px;text-align:center;font-weight:800;font-size:1.05rem;font-family:monospace;" placeholder=".">
-                                    <button type="button" class="btn btn-secondary" style="padding:0.35rem 0.6rem;font-size:0.78rem;" onclick="document.getElementById('cfgInputSeparador').value='.'">.</button>
-                                    <button type="button" class="btn btn-secondary" style="padding:0.35rem 0.6rem;font-size:0.78rem;" onclick="document.getElementById('cfgInputSeparador').value='-'">-</button>
-                                    <button type="button" class="btn btn-secondary" style="padding:0.35rem 0.6rem;font-size:0.78rem;" onclick="document.getElementById('cfgInputSeparador').value='/'">/</button>
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:0.75rem;">
+                                    <div style="background:rgba(15,23,42,0.45);border:1px solid var(--border-color);border-radius:6px;padding:0.6rem;">
+                                        <label id="cfgSepLbl1" style="font-size:0.72rem;font-weight:700;color:var(--text-secondary);display:block;margin-bottom:0.35rem;">Rua → Prédio</label>
+                                        <div style="display:flex;gap:0.3rem;align-items:center;">
+                                            <input type="text" id="cfgSepRuaPredio" maxlength="3" class="form-input" style="width:52px;text-align:center;font-weight:800;font-family:monospace;" placeholder="Sem" oninput="atualizarPreviaSeparadoresConfig()">
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepRuaPredio','.')">.</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepRuaPredio','-')">-</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepRuaPredio','/')">/</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.7rem;" onclick="setSepConfigInput('cfgSepRuaPredio','')">Sem</button>
+                                        </div>
+                                    </div>
+                                    <div style="background:rgba(15,23,42,0.45);border:1px solid var(--border-color);border-radius:6px;padding:0.6rem;">
+                                        <label id="cfgSepLbl2" style="font-size:0.72rem;font-weight:700;color:var(--text-secondary);display:block;margin-bottom:0.35rem;">Prédio → Apto</label>
+                                        <div style="display:flex;gap:0.3rem;align-items:center;">
+                                            <input type="text" id="cfgSepPredioApto" maxlength="3" class="form-input" style="width:52px;text-align:center;font-weight:800;font-family:monospace;" placeholder="Sem" oninput="atualizarPreviaSeparadoresConfig()">
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepPredioApto','.')">.</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepPredioApto','-')">-</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepPredioApto','/')">/</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.7rem;" onclick="setSepConfigInput('cfgSepPredioApto','')">Sem</button>
+                                        </div>
+                                    </div>
+                                    <div style="background:rgba(15,23,42,0.45);border:1px solid var(--border-color);border-radius:6px;padding:0.6rem;">
+                                        <label id="cfgSepLbl3" style="font-size:0.72rem;font-weight:700;color:var(--text-secondary);display:block;margin-bottom:0.35rem;">Apto → Depósito</label>
+                                        <div style="display:flex;gap:0.3rem;align-items:center;">
+                                            <input type="text" id="cfgSepAptoDeposito" maxlength="3" class="form-input" style="width:52px;text-align:center;font-weight:800;font-family:monospace;" placeholder="Sem" oninput="atualizarPreviaSeparadoresConfig()">
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepAptoDeposito','.')">.</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepAptoDeposito','-')">-</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.75rem;" onclick="setSepConfigInput('cfgSepAptoDeposito','/')">/</button>
+                                            <button type="button" class="btn btn-secondary" style="padding:0.25rem 0.45rem;font-size:0.7rem;" onclick="setSepConfigInput('cfgSepAptoDeposito','')">Sem</button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
