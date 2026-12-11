@@ -178,7 +178,9 @@ window.WmsErpCatalog = (function () {
             largura:        Number(raw.largura || 0),
             profundidade:   Number(raw.comprimento || 0),
             estoqueMinimo:  Number(raw.estoqueMinimo || 0),
-            saldoErp:       Number(raw.estoque || 0),
+            saldoErp:       Number(raw.estoqueDisponivel ?? raw.disponivel ?? raw.estoque ?? 0),
+            reservadoErp:   (raw.estoqueReservado ?? raw.reservado ?? raw.qtReservada) != null ? Number(raw.estoqueReservado ?? raw.reservado ?? raw.qtReservada) : null,
+            bloqueadoErp:   (raw.estoqueBloqueado ?? raw.bloqueado ?? raw.qtBloqueada) != null ? Number(raw.estoqueBloqueado ?? raw.bloqueado ?? raw.qtBloqueada) : null,
             localizadorErp: raw.localizador || '',
             empIdErp:       raw.empId ?? null,
             ativo:          !(raw.desativado === true || raw.desativado === 'true'),
@@ -305,10 +307,16 @@ window.WmsErpCatalog = (function () {
         return { total: filtrados.length, page: pg, pages, pageSize, items: filtrados.slice((pg - 1) * pageSize, pg * pageSize) };
     }
 
-    /** Map sku → { saldoErp, descricao, unidade } */
+    /** Map sku → { saldoErp, reservadoErp, bloqueadoErp, descricao, unidade } */
     async function saldoMap() {
         const m = new Map();
-        (await _produtos()).forEach(p => m.set(p.sku, { saldoErp: Number(p.saldoErp || 0), descricao: p.descricao, unidade: p.unidade }));
+        (await _produtos()).forEach(p => m.set(p.sku, {
+            saldoErp: Number(p.saldoErp || 0),
+            reservadoErp: p.reservadoErp != null ? Number(p.reservadoErp) : null,
+            bloqueadoErp: p.bloqueadoErp != null ? Number(p.bloqueadoErp) : null,
+            descricao: p.descricao,
+            unidade: p.unidade
+        }));
         return m;
     }
 

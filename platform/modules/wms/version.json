@@ -1,6 +1,6 @@
 {
-  "version": "2.12.27",
+  "version": "2.12.28",
   "date": "2026-12-11",
-  "build": "20261211-1402",
-  "last_change": "AutoFiltro estilo Excel por coluna (com checkboxes, Preenchidos/Vazios e Com diferença ≠ 0) em todas as grids do WMS"
+  "build": "20261211-1638",
+  "last_change": "Consulta de Estoque compara Disponível, Reservado e Bloqueado lado a lado entre WMS e ERP"
 }

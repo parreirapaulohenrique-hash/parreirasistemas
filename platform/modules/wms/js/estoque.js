@@ -185,16 +185,26 @@ window.StockManager = {
         // Return flat list of occupied addresses for the table
         return data.addresses
             .filter(a => a.status === 'OCUPADO' && a.sku)
-            .map(a => ({
-                sku: a.sku,
-                desc: a.product || 'Produto Sem Nome',
-                endereco: a.id || a.address,
-                saldo: a.qty || 0,
-                unidade: a.unit || 'UN',
-                status: a.blocked ? 'BLOQUEADO' : 'DISPONÍVEL', // Using 'blocked' flag if exists
-                lote: a.lote || '-',
-                validade: a.validade || ''
-            }));
+            .map(a => {
+                const totalFisico = Number(a.qty || 0);
+                const reservado = Number(a.reserved || 0);
+                const isBloq = !!(a.blocked || a.status === 'BLOQUEADO' || a.status === 'QUARENTENA');
+                const bloqueado = isBloq ? totalFisico : 0;
+                const disponivel = isBloq ? 0 : Math.max(0, totalFisico - reservado);
+                return {
+                    sku: a.sku,
+                    desc: a.product || 'Produto Sem Nome',
+                    endereco: a.id || a.address,
+                    saldo: disponivel,
+                    disponivel,
+                    reservado,
+                    bloqueado,
+                    unidade: a.unit || 'UN',
+                    status: a.blocked ? 'BLOQUEADO' : 'DISPONÍVEL', // Using 'blocked' flag if exists
+                    lote: a.lote || '-',
+                    validade: a.validade || ''
+                };
+            });
     }
 };
 
@@ -277,9 +287,13 @@ function renderConsultaEstoque(container) {
                             <th>SKU</th>
                             <th>Descrição</th>
                             <th>Endereço</th>
-                            <th style="text-align:right;">Saldo</th>
-                            <th style="text-align:right;" title="Saldo total do produto no ERP (informativo)">Saldo ERP</th>
-                            <th style="text-align:right;" title="Diferença: Total Endereçado no WMS − Saldo ERP">Diferença</th>
+                            <th style="text-align:right;" title="Saldo disponível no endereço WMS (descontando bloqueados e reservados)">Disp. WMS</th>
+                            <th style="text-align:right;" title="Saldo disponível do produto no ERP">Disp. ERP</th>
+                            <th style="text-align:right;" title="Diferença de disponíveis: Total Disp. WMS − Disp. ERP">Dif. Disp.</th>
+                            <th style="text-align:right;" title="Quantidade reservada no endereço WMS">Res. WMS</th>
+                            <th style="text-align:right;" title="Quantidade reservada no ERP">Res. ERP</th>
+                            <th style="text-align:right;" title="Quantidade bloqueada / quarentena no WMS">Bloq. WMS</th>
+                            <th style="text-align:right;" title="Quantidade bloqueada no ERP">Bloq. ERP</th>
                             <th>UN</th>
                             <th>Lote</th>
                             <th>Validade</th>
@@ -340,21 +354,26 @@ async function _enriquecerEstoqueComErp(stockEnderecado) {
         window._estoqueErpInfo = { comSaldo: [...saldos.values()].filter(s => s.saldoErp > 0).length };
         const linhasSem = semEnd.map(s => ({
             sku: s.sku, desc: s.descricao || 'Produto', endereco: window.WmsErpCatalog.SEM_ENDERECO,
-            saldo: Number(s.qtd || 0), unidade: s.unidade || 'UN', status: 'A ENDEREÇAR', lote: '-', validade: ''
+            saldo: Number(s.qtd || 0), disponivel: Number(s.qtd || 0), reservado: 0, bloqueado: 0,
+            unidade: s.unidade || 'UN', status: 'A ENDEREÇAR', lote: '-', validade: ''
         }));
-        const endPorSku = {};
+        const endDispPorSku = {};
         stockEnderecado.forEach(r => {
             const k = String(r.sku || '');
-            endPorSku[k] = (endPorSku[k] || 0) + (Number(r.saldo) || 0);
+            endDispPorSku[k] = (endDispPorSku[k] || 0) + (Number(r.disponivel ?? r.saldo) || 0);
         });
         const todas = [...stockEnderecado, ...linhasSem].map(r => {
             const erp = saldos.get(String(r.sku));
             const saldoErp = erp ? erp.saldoErp : null;
-            const totEnd = endPorSku[String(r.sku)] || 0;
+            const reservadoErp = (erp && erp.reservadoErp != null) ? erp.reservadoErp : null;
+            const bloqueadoErp = (erp && erp.bloqueadoErp != null) ? erp.bloqueadoErp : null;
+            const totDisp = endDispPorSku[String(r.sku)] || 0;
             return {
                 ...r,
                 saldoErp,
-                diferencaErp: saldoErp == null ? null : (totEnd - Number(saldoErp)),
+                reservadoErp,
+                bloqueadoErp,
+                diferencaErp: saldoErp == null ? null : (totDisp - Number(saldoErp)),
                 desc: (r.desc === 'Produto Sem Nome' && erp) ? erp.descricao : r.desc
             };
         });
@@ -421,11 +440,15 @@ window.filterEstoque = function () {
                 <td style="font-weight:600; font-family:monospace;">${p.sku}</td>
                 <td>${p.desc}</td>
                 <td style="font-family:monospace; font-size:0.8rem; white-space:nowrap;${semEnd ? ' color:#3b82f6; font-weight:600;' : ''}">${p.endereco}</td>
-                <td style="text-align:right; font-weight:600;">${Number(p.saldo || 0).toLocaleString('pt-BR')}</td>
+                <td style="text-align:right; font-weight:600; color:#10b981;">${Number(p.disponivel ?? p.saldo ?? 0).toLocaleString('pt-BR')}</td>
                 <td style="text-align:right; font-size:0.8rem; color:var(--text-secondary);">${p.saldoErp == null ? '-' : Number(p.saldoErp).toLocaleString('pt-BR')}</td>
                 <td style="text-align:right; font-size:0.8rem; font-weight:700; color:${p.diferencaErp == null ? 'var(--text-secondary)' : p.diferencaErp === 0 ? '#10b981' : p.diferencaErp > 0 ? '#f59e0b' : '#ef4444'};">
                     ${p.diferencaErp == null ? '-' : p.diferencaErp === 0 ? '0 ✔' : (p.diferencaErp > 0 ? '+' : '') + Number(p.diferencaErp).toLocaleString('pt-BR')}
                 </td>
+                <td style="text-align:right; font-size:0.8rem; color:#f59e0b;">${Number(p.reservado || 0).toLocaleString('pt-BR')}</td>
+                <td style="text-align:right; font-size:0.8rem; color:var(--text-secondary);">${p.reservadoErp == null ? '-' : Number(p.reservadoErp).toLocaleString('pt-BR')}</td>
+                <td style="text-align:right; font-size:0.8rem; color:#ef4444;">${Number(p.bloqueado || 0).toLocaleString('pt-BR')}</td>
+                <td style="text-align:right; font-size:0.8rem; color:var(--text-secondary);">${p.bloqueadoErp == null ? '-' : Number(p.bloqueadoErp).toLocaleString('pt-BR')}</td>
                 <td>${p.unidade}</td>
                 <td style="font-size:0.8rem;">${p.lote}</td>
                 <td style="font-size:0.8rem;">${p.validade || '-'}</td>
@@ -442,14 +465,14 @@ window.filterEstoque = function () {
     }).join('');
 
     if (filtered.length > LIMITE) {
-        tbody.innerHTML += `<tr><td colspan="11" style="text-align:center; padding:1rem; color:var(--text-secondary); font-size:.8rem;">
+        tbody.innerHTML += `<tr><td colspan="15" style="text-align:center; padding:1rem; color:var(--text-secondary); font-size:.8rem;">
             Mostrando ${LIMITE} de ${filtered.length.toLocaleString('pt-BR')} registros — refine a busca por SKU ou descrição.</td></tr>`;
     }
     if (filtered.length === 0) {
         const info = window._estoqueErpInfo;
         const estoqueVazio = (window._estoqueData || []).length === 0;
         tbody.innerHTML = (estoqueVazio && info && info.comSaldo > 0)
-            ? `<tr><td colspan="11" style="text-align:center; padding:2rem;">
+            ? `<tr><td colspan="15" style="text-align:center; padding:2rem;">
                    <div style="color:var(--text-secondary); margin-bottom:.85rem; font-size:.85rem;">
                        O estoque endereçado do WMS está vazio. O ERP tem saldo em <strong style="color:var(--text-primary);">${info.comSaldo.toLocaleString('pt-BR')}</strong> produto(s).
                    </div>
@@ -458,7 +481,7 @@ window.filterEstoque = function () {
                    </button>
                    <div style="color:var(--text-secondary); margin-top:.6rem; font-size:.75rem;">Os produtos entram como SEM ENDEREÇO; depois distribua pela Transferência de Endereço.</div>
                </td></tr>`
-            : `<tr><td colspan="11" style="text-align:center; padding:2rem; color:var(--text-secondary);">Nenhum produto encontrado.</td></tr>`;
+            : `<tr><td colspan="15" style="text-align:center; padding:2rem; color:var(--text-secondary);">Nenhum produto encontrado.</td></tr>`;
     }
 };
 
