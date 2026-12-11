@@ -40,6 +40,37 @@ window.toggleSubmenu = function (id) {
     el.style.display = isOpen ? 'none' : 'flex';
 };
 
+// --- Conversão automática para MAIÚSCULAS em todos os campos de texto ---
+(function () {
+    const SKIP_TYPES = new Set([
+        'password', 'email', 'url', 'number', 'date', 'datetime-local',
+        'time', 'month', 'week', 'file', 'color', 'range', 'hidden',
+        'checkbox', 'radio'
+    ]);
+    function forceUppercase(el) {
+        if (!el || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return;
+        if (el.readOnly || el.disabled || el.dataset?.noUppercase === 'true') return;
+        const type = (el.type || 'text').toLowerCase();
+        if (SKIP_TYPES.has(type)) return;
+        const val = el.value;
+        if (!val) return;
+        const upper = val.toUpperCase();
+        if (val === upper) return;
+        let start = null, end = null;
+        try { start = el.selectionStart; end = el.selectionEnd; } catch (_) { }
+        el.value = upper;
+        if (start !== null && end !== null) {
+            try { el.setSelectionRange(start, end); } catch (_) { }
+        }
+    }
+    document.addEventListener('input', (e) => {
+        if (e.isComposing) return;
+        forceUppercase(e.target);
+    }, true);
+    document.addEventListener('compositionend', (e) => forceUppercase(e.target), true);
+    document.addEventListener('change', (e) => forceUppercase(e.target), true);
+})();
+
 // --- Auth & Tenant Check ---
 document.addEventListener('DOMContentLoaded', async () => {
     const savedUser = localStorage.getItem('logged_user');

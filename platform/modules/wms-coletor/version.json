@@ -1,5 +1,5 @@
 {
-  "version": "3.23.34",
-  "build": 185,
-  "last_change": "2026-12-11: Remove imediatamente endereços enviados do Inventário em Andamento, bloqueia duplo envio e envia em batch atômico"
+  "version": "3.23.35",
+  "build": 186,
+  "last_change": "2026-12-11: Conversão automática para MAIÚSCULAS em todos os campos de texto do Coletor"
 }

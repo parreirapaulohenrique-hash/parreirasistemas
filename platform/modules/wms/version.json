@@ -1,6 +1,6 @@
 {
-  "version": "2.12.20",
+  "version": "2.12.21",
   "date": "2026-12-11",
-  "build": "20261211-1017",
-  "last_change": "Menu lateral WMS em modo sanfona (mantém apenas uma aba aberta por vez)"
+  "build": "20261211-1030",
+  "last_change": "Conversão automática para MAIÚSCULAS em todos os campos de texto do WMS"
 }
