@@ -241,21 +241,31 @@ window.ColetorInventario = (function () {
         }, 120);
     }
 
-    function _isEnderecoCadastrado(end) {
+    function _resolverEnderecoCadastrado(end) {
         const endNorm = (end || '').trim().toUpperCase();
-        if (!endNorm) return false;
+        if (!endNorm) return null;
+        const endCompact = endNorm.replace(/[.\-_]/g, '');
         const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
+        const buscarLista = (lista, getId) => {
+            if (!Array.isArray(lista)) return null;
+            const exact = lista.find(x => String(getId(x) || '').trim().toUpperCase() === endNorm);
+            if (exact) return String(getId(exact) || '').trim().toUpperCase();
+            const fuzzy = lista.find(x => String(getId(x) || '').trim().toUpperCase().replace(/[.\-_]/g, '') === endCompact);
+            return fuzzy ? String(getId(fuzzy) || '').trim().toUpperCase() : null;
+        };
         try {
             const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
             const addrs = Array.isArray(rawMock) ? rawMock : (rawMock.addresses || []);
-            if (addrs.some(a => (a.id || a.address || a.codigo || '').trim().toUpperCase() === endNorm)) return true;
+            const found = buscarLista(addrs, a => a.id || a.address || a.codigo);
+            if (found) return found;
         } catch (_) { }
         try {
             const cad = JSON.parse(localStorage.getItem('wms_cadastros' + suf) || localStorage.getItem('wms_cadastros') || '{}');
             const ends = cad['enderecos'] || [];
-            if (ends.some(e => (e.codigo || e.id || e.endereco || '').trim().toUpperCase() === endNorm)) return true;
+            const found = buscarLista(ends, e => e.codigo || e.id || e.endereco);
+            if (found) return found;
         } catch (_) { }
-        return false;
+        return null;
     }
 
     async function selecionarEnderecoManual() {
@@ -267,14 +277,14 @@ window.ColetorInventario = (function () {
         }
 
         // Obriga que o endereço esteja previamente cadastrado no sistema (Rua - Prédio - Apartamento)
-        let ehCadastrado = _isEnderecoCadastrado(end);
-        if (!ehCadastrado && window.WmsStore && typeof window.WmsStore.sincronizarEnderecos === 'function') {
+        let endResolvido = _resolverEnderecoCadastrado(end);
+        if (!endResolvido && window.WmsStore && typeof window.WmsStore.sincronizarEnderecos === 'function') {
             try {
                 await window.WmsStore.sincronizarEnderecos();
-                ehCadastrado = _isEnderecoCadastrado(end);
+                endResolvido = _resolverEnderecoCadastrado(end);
             } catch (_) { }
         }
-        if (!ehCadastrado) {
+        if (!endResolvido) {
             const pareceEan = /^\d{8,}$/.test(end);
             const prodLocal = _localizarProduto(end);
             let ehProduto = pareceEan || !!prodLocal;
@@ -297,11 +307,11 @@ window.ColetorInventario = (function () {
             return;
         }
 
-        _currentEndereco = end;
-        _tipoEndereco = _detectarTipoEndereco(end);
+        _currentEndereco = endResolvido;
+        _tipoEndereco = _detectarTipoEndereco(endResolvido);
         _itensNoVao = [];
         if (window.Feedback) window.Feedback.beep('success');
-        showToast(`Endereço ${end} selecionado (${_tipoEndereco})`, 'success');
+        showToast(`Endereço ${endResolvido} selecionado (${_tipoEndereco})`, 'success');
         render();
     }
 

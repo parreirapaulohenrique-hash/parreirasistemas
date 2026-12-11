@@ -1,5 +1,5 @@
 {
-  "version": "3.23.35",
-  "build": 186,
-  "last_change": "2026-12-11: Conversão automática para MAIÚSCULAS em todos os campos de texto do Coletor"
+  "version": "3.23.36",
+  "build": 187,
+  "last_change": "2026-12-11: Reconhece endereço cadastrado mesmo com variação de separador entre Prédio e Apto (ex: 1.1A4.4.RED vs 1.1A.4.4.RED)"
 }

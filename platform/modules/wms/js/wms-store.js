@@ -771,7 +771,7 @@ window.WmsStore = (function () {
                 const slice = flat.slice(i, i + CHUNK);
                 const batch = db.batch();
                 for (const item of slice) {
-                    const docId = item.endNorm.replace(/[\/\.#\$\[\]]/g, '_');
+                    const docId = item.endNorm.replace(/\//g, '_');
                     const endUpdate = {
                         id: item.endNorm,
                         status: item.qty > 0 ? 'OCUPADO' : 'LIVRE',

@@ -1,6 +1,6 @@
 {
-  "version": "2.12.24",
+  "version": "2.12.25",
   "date": "2026-12-11",
-  "build": "20261211-1058",
-  "last_change": "Tecla Enter ativa filtros e pesquisas como padrão em todas as telas do WMS"
+  "build": "20261211-1306",
+  "last_change": "Compatibilidade de concatenação Prédio+Apto (ex: 1.1A4.4.RED) e docId Firestore sem substituir ponto"
 }

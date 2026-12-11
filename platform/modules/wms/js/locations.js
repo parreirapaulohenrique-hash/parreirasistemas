@@ -360,7 +360,18 @@ window.calcularIdEnderecoAuto = function (forcar = false) {
                 if (i < partes.length - 1) s = s.replace(new RegExp(esc + '+$'), '');
                 return s;
             }).filter(Boolean);
-            document.getElementById('endFormId').value = clean.join(sep);
+            // Mantém compatibilidade com padrão Prédio+Apto sem separador quando Prédio termina em letra (ex: 1A + 4.4 => 1.1A4.4.RED)
+            let joined = '';
+            for (let i = 0; i < clean.length; i++) {
+                if (i > 0) {
+                    const prev = clean[i - 1];
+                    const curr = clean[i];
+                    const isPredioLetraParaApto = (i === 2 && /[A-Za-z]$/.test(prev) && /^\d/.test(curr));
+                    if (!isPredioLetraParaApto) joined += sep;
+                }
+                joined += clean[i];
+            }
+            document.getElementById('endFormId').value = joined;
         } else {
             document.getElementById('endFormId').value = partes.join('');
         }
