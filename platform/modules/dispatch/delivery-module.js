@@ -295,6 +295,19 @@ const DeliveryModule = {
     },
 
     /**
+     * Exibe botão "Zerar Pendentes" apenas para gestores/operadores quando houver pendências
+     */
+    _updateClearPendingBtn(btnId, pendingCount) {
+        const btnZerar = document.getElementById(btnId);
+        if (!btnZerar) return;
+        let loggedUser = Utils.getStorage('logged_user');
+        if (Array.isArray(loggedUser)) loggedUser = loggedUser[0];
+        const userRole = (loggedUser?.role || '').toLowerCase();
+        const isDriver = userRole === 'motoboy' || userRole === 'motorista';
+        btnZerar.style.display = (!isDriver && pendingCount > 0) ? 'inline-flex' : 'none';
+    },
+
+    /**
      * Renderiza cards de entregas para Moto (AGRUPADO POR ENTREGADOR)
      */
     renderMotoEntregas() {
@@ -302,6 +315,7 @@ const DeliveryModule = {
         if (!container) return;
 
         const pending = this.getPendingDeliveries('moto');
+        this._updateClearPendingBtn('btnZerarMotoPendentes', pending.length);
 
         if (pending.length === 0) {
             container.innerHTML = `
@@ -361,16 +375,7 @@ const DeliveryModule = {
         if (!container) return;
 
         const pending = this.getPendingDeliveries('carro');
-
-        // Exibe botão "Zerar Pendentes" apenas para gestores/operadores quando houver pendências
-        const btnZerar = document.getElementById('btnZerarCarroPendentes');
-        if (btnZerar) {
-            let loggedUser = Utils.getStorage('logged_user');
-            if (Array.isArray(loggedUser)) loggedUser = loggedUser[0];
-            const userRole = (loggedUser?.role || '').toLowerCase();
-            const isDriver = userRole === 'motoboy' || userRole === 'motorista';
-            btnZerar.style.display = (!isDriver && pending.length > 0) ? 'inline-flex' : 'none';
-        }
+        this._updateClearPendingBtn('btnZerarCarroPendentes', pending.length);
 
         if (pending.length === 0) {
             container.innerHTML = `

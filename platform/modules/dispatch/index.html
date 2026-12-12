@@ -1040,11 +1040,18 @@
                                 <span class="material-icons-round" style="color: #f59e0b;">pending_actions</span>
                                 Entregas Pendentes
                             </h3>
-                            <button onclick="DeliveryModule.renderMotoEntregas()" class="btn btn-secondary"
-                                style="padding: 0.5rem 1rem;">
-                                <span class="material-icons-round" style="font-size: 1rem;">refresh</span>
-                                Atualizar
-                            </button>
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <button id="btnZerarMotoPendentes" onclick="DeliveryModule.clearPendingDeliveries('moto')" class="btn"
+                                    style="display: none; padding: 0.5rem 1rem; background: rgba(239, 68, 68, 0.14); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4);">
+                                    <span class="material-icons-round" style="font-size: 1rem;">cleaning_services</span>
+                                    Zerar Pendentes
+                                </button>
+                                <button onclick="DeliveryModule.renderMotoEntregas()" class="btn btn-secondary"
+                                    style="padding: 0.5rem 1rem;">
+                                    <span class="material-icons-round" style="font-size: 1rem;">refresh</span>
+                                    Atualizar
+                                </button>
+                            </div>
                         </div>
                         <div class="card-body" style="padding: 1rem;">
                             <div id="motoEntregasContainer">
@@ -3201,7 +3208,7 @@
     </script>
     <!-- Leaflet JS for Route Tracking Map -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-    <script src="delivery-module.js?v=3.25.15"></script>
+    <script src="delivery-module.js?v=3.25.16"></script>
     <script src="cnpj-lookup.js?v=3.14.42"></script>
     <script src="bi_logistica.js?v=3.25.3"></script>
     <script src="carrier-switch.js?v=3.25.7"></script>
