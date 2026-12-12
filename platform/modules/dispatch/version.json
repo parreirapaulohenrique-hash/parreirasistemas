@@ -1,9 +1,9 @@
 {
   "module": "dispatch",
   "name": "Bússola Log",
-  "version": "3.25.15",
-  "build": "20261211-v3.25.15",
-  "lastUpdate": "2026-12-11",
-  "releaseDate": "2026-12-11T17:40:00-03:00",
-  "change": "v3.25.15: FEAT Carro Entrega — botão 'Zerar Pendentes' para gestores encerrarem entregas em aberto em lote (com sync Firestore em batch) para iniciar a operação do zero."
+  "version": "3.25.16",
+  "build": "20261212-v3.25.16",
+  "lastUpdate": "2026-12-12",
+  "releaseDate": "2026-12-12T11:15:00-03:00",
+  "change": "v3.25.16: FEAT Moto Entrega — adicionado botão 'Zerar Pendentes' em lote para gestores/operadores (reaproveitando fluxo batch com Firestore de Carro Entrega)."
 }
