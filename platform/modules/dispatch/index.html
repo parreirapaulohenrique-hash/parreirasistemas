@@ -37,7 +37,7 @@
         href="https://fonts.googleapis.com/css2?family=dataset:300,400,500,600,700&family=Inter:wght@300;400;500;600;700&display=swap"
         rel="stylesheet">
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=3.25.4">
+    <link rel="stylesheet" href="styles.css?v=3.25.17">
     <!-- Leaflet CSS for Map Tracking -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 
@@ -475,16 +475,39 @@
                 var seg = window.location.pathname.split('/').filter(Boolean);
                 var reserved = ['modules','platform','core','fix_frete','fix_viopex','fix_romaneios','web','homolog','admin','tenants'];
                 var tenant = (seg[0] && !reserved.includes(seg[0])) ? seg[0].trim().toLowerCase() : '';
+                if (!tenant) {
+                    try { tenant = (localStorage.getItem('_last_dispatch_tenant') || '').trim().toLowerCase(); } catch(_) {}
+                } else {
+                    try { localStorage.setItem('_last_dispatch_tenant', tenant); } catch(_) {}
+                }
                 var group    = document.getElementById('loginTenantGroup');
                 var input    = document.getElementById('loginTenantInput');
                 var subtitle = document.getElementById('loginSubtitle');
+                var sel      = document.getElementById('loginUserSelect');
                 if (tenant) {
-                    // Tenant na URL: campo ID fica oculto, preenche valor invisivel
                     if (input) input.value = tenant;
                     if (subtitle) subtitle.textContent = 'Acesse sua conta';
-                    // group permanece display:none (ja veio assim do HTML)
+                    // Se nao veio na URL (ex: PWA standalone), exibe o campo ja preenchido para permitir troca
+                    var fromUrl = (seg[0] && !reserved.includes(seg[0]));
+                    if (!fromUrl && group) group.style.display = '';
+                    // Popula imediatamente do cache local para evitar mostrar Administrador (admin) no celular
+                    if (sel) {
+                        try {
+                            var raw = localStorage.getItem('_app_users_' + tenant) || (tenant.endsWith('_hml') ? localStorage.getItem('_app_users_' + tenant.replace(/_hml$/, '')) : null);
+                            if (raw) {
+                                var parsed = JSON.parse(raw);
+                                if (Array.isArray(parsed) && parsed.length > 0) {
+                                    sel.innerHTML = parsed.map(function(u) {
+                                        var nm = u.nome || u.name || u.login;
+                                        return '<option value="' + u.login + '">' + nm + ' (' + u.login + ')</option>';
+                                    }).join('');
+                                }
+                            } else if (tenant.indexOf('ltdistribuidora') === 0) {
+                                sel.innerHTML = '<option value="admin_lt">Administrador LT (admin_lt)</option>';
+                            }
+                        } catch(_) {}
+                    }
                 } else {
-                    // Sem tenant na URL: mostra o campo para o usuario digitar
                     if (group) group.style.display = '';
                 }
             })();
@@ -578,11 +601,26 @@
             </nav>
         </aside>
 
+        <div id="mobileSidebarBackdrop" class="mobile-sidebar-backdrop" onclick="window.toggleMobileSidebar && window.toggleMobileSidebar(false)"></div>
         <!-- Main Content -->
         <main class="main-content">
             <header class="top-bar">
-                <div class="breadcrumb">
-                    <span class="text-muted">Transportadora</span> / <span class="current">Cotação</span>
+                <div style="display: flex; align-items: center; gap: 0.75rem; min-width: 0;">
+                    <button id="btnMobileMenu" type="button" class="mobile-menu-btn"
+                        onclick="window.toggleMobileSidebar && window.toggleMobileSidebar()"
+                        title="Abrir menu">
+                        <span class="material-icons-round">menu</span>
+                    </button>
+                    <div class="breadcrumb" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        <span class="text-muted">Transportadora</span> / <span class="current">Cotação</span>
+                    </div>
+                </div>
+                <div id="topBarUserActions" class="top-bar-user-actions">
+                    <span id="topBarUserName" class="top-bar-user-name"></span>
+                    <button type="button" onclick="window.logoutUser()" class="btn-topbar-logout" title="Sair / Trocar Usuário">
+                        <span class="material-icons-round" style="font-size: 1rem;">logout</span>
+                        <span>Sair</span>
+                    </button>
                 </div>
             </header>
 
@@ -3197,7 +3235,7 @@
     <script src="/platform/shared/integrations/erp-ui.js?v=3.22.37"></script>
     <script src="/platform/shared/integrations/index.js?v=3.22.37"></script>
     <script src="occurrences.js?v=3.22.37"></script>
-    <script src="app.js?v=3.25.14"></script>
+    <script src="app.js?v=3.25.17"></script>
     <script>
         // Inicializa a UI de configuração ERP na seção de Integração do Dispatch
         document.addEventListener('DOMContentLoaded', function () {

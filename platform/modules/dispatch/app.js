@@ -775,6 +775,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         // A validação de senha já foi feita no momento do login.
         // NÃO revalidamos contra app_users porque eles ainda não foram
         // carregados da nuvem no início da página (Cloud.loadAll() só roda no login).
+        window._updateTopBarUser = (userObj) => {
+            const el = document.getElementById('topBarUserName');
+            if (!el) return;
+            el.textContent = userObj ? (userObj.name || userObj.nome || userObj.login || '') : '';
+        };
+
+        window.toggleMobileSidebar = (forceState) => {
+            const sidebar = document.querySelector('.sidebar');
+            const backdrop = document.getElementById('mobileSidebarBackdrop');
+            if (!sidebar) return;
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : !sidebar.classList.contains('open');
+            sidebar.classList.toggle('open', shouldOpen);
+            if (backdrop) backdrop.classList.toggle('open', shouldOpen);
+        };
+
+        document.querySelectorAll('.sidebar .nav-item').forEach(item => {
+            item.addEventListener('click', () => {
+                if (window.innerWidth <= 768 && window.toggleMobileSidebar) {
+                    window.toggleMobileSidebar(false);
+                }
+            });
+        });
+
         window.checkAuth = () => {
             // v3.21.25 SSO BRIDGE (Modelo A): Aceita sessão centralizada do ParreiraAuth (sessionStorage / localStorage)
             const _parreiraSessao = (() => {
@@ -821,6 +844,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     localStorage.setItem('app_tenant_id', effectiveTenant);
 
                     if (loginOverlay) loginOverlay.style.display = 'none';
+                    window._updateTopBarUser(currentUser);
                     console.log(`[checkAuth] ✅ SSO Ativo (Modelo A): ${currentUser.login} (${currentUser.role}) [tenant=${effectiveTenant}]`);
 
                     // Carrega dados do tenant na nuvem de forma assíncrona
@@ -853,6 +877,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 currentUser = storedUser;
                 if (typeof AppState !== 'undefined') AppState.set('currentUser', storedUser);
                 if (loginOverlay) loginOverlay.style.display = 'none';
+                window._updateTopBarUser(storedUser);
                 const _latestC = Utils.getStorage('clients');
                 if (Array.isArray(_latestC) && _latestC.length > 0) clients = _latestC;
                 if (Utils.Cloud && Utils.Cloud.hasTenant()) {
@@ -863,12 +888,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             // Sem sessão — exibe overlay de login
             currentUser = null;
+            window._updateTopBarUser(null);
             if (typeof AppState !== 'undefined') AppState.set('currentUser', null);
             if (loginOverlay) {
                 loginOverlay.style.display = 'flex';
-                const users = Utils.getStorage('app_users') || [];
+                const _tId = (document.getElementById('loginTenantInput')?.value || window._tenantFromUrl || localStorage.getItem('_last_dispatch_tenant') || '').trim().toLowerCase();
+                let _cached = [];
+                if (_tId) {
+                    try {
+                        const raw = localStorage.getItem(`_app_users_${_tId}`) || (_tId.endsWith('_hml') ? localStorage.getItem(`_app_users_${_tId.replace(/_hml$/, '')}`) : null);
+                        if (raw) _cached = JSON.parse(raw) || [];
+                    } catch (_) {}
+                }
+                const users = (_cached && _cached.length) ? _cached : (Utils.getStorage('app_users') || []);
                 if (loginUserSelect && users.length) {
-                    loginUserSelect.innerHTML = users.map(u => `<option value="${u.login}">${u.name || u.login}</option>`).join('');
+                    loginUserSelect.innerHTML = users.map(u => `<option value="${u.login}">${u.nome || u.name || u.login} (${u.login})</option>`).join('');
+                }
+                if (typeof window._reloadLoginUsers === 'function') {
+                    window._reloadLoginUsers();
                 }
             }
         };
@@ -1330,16 +1367,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             return (candidate && !reserved.includes(candidate)) ? candidate : '';
         };
 
-        const _tenantFromUrl = _getTenantFromUrl();
+        const _tenantFromUrl = _getTenantFromUrl() || (() => {
+            try { return (localStorage.getItem('_last_dispatch_tenant') || '').trim().toLowerCase(); } catch(_) { return ''; }
+        })();
+        const _hasUrlTenant = !!_getTenantFromUrl();
         const tenantInputEl = document.getElementById('loginTenantInput');
         const tenantFormGroup = tenantInputEl ? tenantInputEl.closest('.form-group') : null;
 
         if (_tenantFromUrl && tenantInputEl) {
-            // Pré-preenche com o tenant da URL
+            // Pré-preenche com o tenant da URL (ou último tenant usado no modo app)
             tenantInputEl.value = _tenantFromUrl;
-            // Esconde o campo — operador só vê usuário + senha
-            if (tenantFormGroup) tenantFormGroup.style.display = 'none';
-            console.log(`[Login] Tenant detectado pela URL: "${_tenantFromUrl}" — campo ID da Empresa ocultado.`);
+            try { localStorage.setItem('_last_dispatch_tenant', _tenantFromUrl); } catch(_) {}
+            // Esconde o campo apenas quando veio na URL; no modo PWA sem URL mantém visível preenchido
+            if (tenantFormGroup) tenantFormGroup.style.display = _hasUrlTenant ? 'none' : '';
+            console.log(`[Login] Tenant detectado: "${_tenantFromUrl}" (url=${_hasUrlTenant}).`);
         }
 
         // === CARREGAR USUÁRIOS AO DIGITAR TENANT ===
@@ -1347,30 +1388,53 @@ document.addEventListener('DOMContentLoaded', async () => {
         const tenantInput = document.getElementById('loginTenantInput');
 
         if (tenantInput) {
+            // Função auxiliar de fallback offline/cache para preencher o select imediatamente
+            const _applyCachedOrDefaultUsers = (tenantId) => {
+                if (!loginUserSelect) return false;
+                const cachedUsersRaw = localStorage.getItem(`_app_users_${tenantId}`) || (tenantId.endsWith('_hml') ? localStorage.getItem(`_app_users_${tenantId.replace(/_hml$/, '')}`) : null);
+                if (cachedUsersRaw) {
+                    try {
+                        const parsed = JSON.parse(cachedUsersRaw);
+                        if (Array.isArray(parsed) && parsed.length > 0) {
+                            loginUserSelect.innerHTML = parsed.map(u => `<option value="${u.login}">${u.nome || u.name || u.login} (${u.login})</option>`).join('');
+                            return true;
+                        }
+                    } catch (_) {}
+                }
+                if (tenantId.startsWith('ltdistribuidora')) {
+                    loginUserSelect.innerHTML = '<option value="admin_lt">Administrador LT (admin_lt)</option>';
+                } else {
+                    loginUserSelect.innerHTML = '<option value="admin">Administrador (admin)</option>';
+                }
+                return false;
+            };
+
             // Função que busca usuários do tenant no Firestore
             const loadUsersForTenant = async () => {
                 const tenantId = tenantInput.value.trim().toLowerCase();
                 if (!tenantId) return;
 
-                // Indicador visual de carregando no select
-                if (loginUserSelect) {
+                // Mostra cache imediatamente (se houver) antes de consultar Firestore — evita travar em mobile 4G
+                const hadCached = _applyCachedOrDefaultUsers(tenantId);
+                if (loginUserSelect && !hadCached) {
                     loginUserSelect.innerHTML = '<option value="">⏳ Carregando usuários...</option>';
                     loginUserSelect.disabled = true;
                 }
 
-                // Garantir que window.db está disponível — com retry se Firebase ainda carregando
+                // Garantir que window.db está disponível — com retry se Firebase ainda carregando (até 10s no celular)
                 let db = window.db;
                 if (!db && typeof firebase !== 'undefined') {
                     try { db = window.db = firebase.firestore(); } catch(e) { db = null; }
                 }
                 if (!db) {
-                    // Firebase ainda não pronto — tenta novamente em 1s (máx 3 tentativas)
-                    if (!(loadUsersForTenant._retries >= 3)) {
+                    if (!(loadUsersForTenant._retries >= 10)) {
                         loadUsersForTenant._retries = (loadUsersForTenant._retries || 0) + 1;
-                        console.warn(`[Login] Firebase não disponível ainda. Tentativa ${loadUsersForTenant._retries}/3 em 1s...`);
+                        console.warn(`[Login] Firebase não disponível ainda. Tentativa ${loadUsersForTenant._retries}/10 em 1s...`);
                         setTimeout(loadUsersForTenant, 1000);
                     } else {
-                        console.warn('[Login] Firebase indisponível após 3 tentativas — usando admin padrão.');
+                        console.warn('[Login] Firebase indisponível após 10 tentativas — usando cache/fallback do tenant.');
+                        _applyCachedOrDefaultUsers(tenantId);
+                        if (loginUserSelect) loginUserSelect.disabled = false;
                     }
                     return;
                 }
@@ -1534,10 +1598,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             });
 
-            // Se já tem valor no campo (ex: value="ltdistribuidora"), carregar automaticamente
-            // Usa delay maior e retry interno para garantir que Firebase já inicializou
+            // Expõe globalmente para checkAuth() poder recarregar quando a tela de login abrir
+            window._reloadLoginUsers = loadUsersForTenant;
+
+            // Se já tem valor no campo (ex: value="ltdistribuidora"), carregar imediatamente + retry garantido
             if (tenantInput.value.trim()) {
-                setTimeout(loadUsersForTenant, 800);
+                loadUsersForTenant();
             }
         }
 
@@ -1801,7 +1867,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     sessionStorage.setItem('parreira_session', JSON.stringify(_unifiedSessao));
                     try { localStorage.setItem('parreira_session_ls', JSON.stringify(_unifiedSessao)); } catch(_) {}
 
+                    try { localStorage.setItem('_last_dispatch_tenant', tenantId); } catch(_) {}
                     if (loginOverlay) loginOverlay.style.display = 'none';
+                    window._updateTopBarUser(user);
                     showToast(`Bem-vindo, ${user.name}! [${tenantId}]`);
 
                     // v3.11.72 FIX: Re-ler variáveis de closure do localStorage após loadAll().

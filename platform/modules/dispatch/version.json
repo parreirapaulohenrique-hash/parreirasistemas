@@ -1,9 +1,9 @@
 {
   "module": "dispatch",
   "name": "Bússola Log",
-  "version": "3.25.16",
-  "build": "20261212-v3.25.16",
-  "lastUpdate": "2026-12-12",
-  "releaseDate": "2026-12-12T11:15:00-03:00",
-  "change": "v3.25.16: FEAT Moto Entrega — adicionado botão 'Zerar Pendentes' em lote para gestores/operadores (reaproveitando fluxo batch com Firestore de Carro Entrega)."
+  "version": "3.25.17",
+  "build": "20261215-v3.25.17",
+  "lastUpdate": "2026-12-15",
+  "releaseDate": "2026-12-15T17:50:00-03:00",
+  "change": "v3.25.17: FIX Login & Troca de Usuário no Modo App/Celular — carrega usuários do tenant imediatamente (cache + retry estendido até 10s no Firebase + fallback _last_dispatch_tenant para PWA standalone) e adiciona botão Sair + Menu Hamburguer na barra superior."
 }
