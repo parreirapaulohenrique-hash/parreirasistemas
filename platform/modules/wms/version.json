@@ -1,6 +1,6 @@
 {
-  "version": "2.12.29",
+  "version": "2.12.30",
   "date": "2026-12-16",
-  "build": "20261216-1406",
-  "last_change": "Consulta de Estoque preenche 0 para Reservado/Bloqueado ERP e adiciona colunas Dif. Res. e Dif. Bloq."
+  "build": "20261216-1454",
+  "last_change": "Consulta por Endereço exibe descrição do produto (produto/descricao/catálogo ERP) em vez de Produto Sem Nome"
 }

@@ -193,7 +193,7 @@ window.StockManager = {
                 const disponivel = isBloq ? 0 : Math.max(0, totalFisico - reservado);
                 return {
                     sku: a.sku,
-                    desc: a.product || 'Produto Sem Nome',
+                    desc: a.product || a.produto || a.descricao || 'Produto Sem Nome',
                     endereco: a.id || a.address,
                     saldo: disponivel,
                     disponivel,
@@ -582,7 +582,7 @@ function renderConsultaEndereco(container) {
             apartamento: pEnd.apartamento,
             status: a.status || 'LIVRE',
             sku: stockItem ? stockItem.sku : (a.sku || '-'),
-            produto: stockItem ? stockItem.desc : (a.product || a.descricao || '-'),
+            produto: stockItem ? stockItem.desc : (a.product || a.produto || a.descricao || '-'),
             qtd: stockItem ? stockItem.saldo : (Number(a.qty || 0))
         };
     });
@@ -605,6 +605,28 @@ function renderConsultaEndereco(container) {
     }
 
     filterEnderecos();
+    _enriquecerEnderecosComErp();
+}
+
+async function _enriquecerEnderecosComErp() {
+    if (!window.WmsErpCatalog || !Array.isArray(window._enderecoData)) return;
+    try {
+        const saldos = await window.WmsErpCatalog.saldoMap();
+        let changed = false;
+        window._enderecoData.forEach(e => {
+            if (!e.sku || e.sku === '-') return;
+            if (!e.produto || e.produto === '-' || e.produto === 'Produto Sem Nome') {
+                const erp = saldos.get(String(e.sku));
+                if (erp && erp.descricao) {
+                    e.produto = erp.descricao;
+                    changed = true;
+                }
+            }
+        });
+        if (changed) filterEnderecos();
+    } catch (err) {
+        console.warn('[Enderecos] Falha ao enriquecer descrição do ERP:', err.message);
+    }
 }
 
 window.filterEnderecos = function () {
