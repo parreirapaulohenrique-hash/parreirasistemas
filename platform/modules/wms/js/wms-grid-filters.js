@@ -169,6 +169,34 @@ window.WmsGridFilters = (function () {
             emptyTr.innerHTML = `<td colspan="${colCount}" style="text-align:center;padding:1.25rem;color:var(--text-secondary);font-size:0.82rem;">Nenhum registro encontrado para os filtros informados.</td>`;
             tbody.appendChild(emptyTr);
         }
+
+        // Exibe contagem parcial filtrada + total no cabeçalho do card
+        const card = table.closest('.card');
+        const header = card && card.querySelector('.card-header');
+        if (header) {
+            let badge = header.querySelector('.wms-filter-count-badge');
+            const totalRows = rows.filter(tr => {
+                if (tr.classList.contains('wms-filter-empty')) return false;
+                const c = tr.querySelectorAll('td');
+                return !(c.length === 1 && c[0].hasAttribute('colspan'));
+            }).length;
+            if (hasAnyFilter) {
+                if (!badge) {
+                    badge = document.createElement('span');
+                    badge.className = 'wms-filter-count-badge';
+                    const rightBox = header.querySelector(':scope > div:last-child');
+                    if (rightBox && rightBox !== header.querySelector('h3, h2')) {
+                        rightBox.prepend(badge);
+                    } else {
+                        header.appendChild(badge);
+                    }
+                }
+                badge.textContent = `Filtrados: ${visibleCount.toLocaleString('pt-BR')} (de ${totalRows.toLocaleString('pt-BR')} na tabela)`;
+                badge.style.display = 'inline-flex';
+            } else if (badge) {
+                badge.style.display = 'none';
+            }
+        }
     }
 
     function _parseSortValue(text) {

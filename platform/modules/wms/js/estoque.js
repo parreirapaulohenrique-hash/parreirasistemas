@@ -258,7 +258,7 @@ function renderConsultaEstoque(container) {
                         title="Cria o saldo SEM ENDEREÇO a partir do saldo do ERP, para distribuir pelos endereços">
                         <span class="material-icons-round" style="font-size:1rem;">move_to_inbox</span> Carga inicial do saldo ERP
                     </button>
-                    <span id="est-count-label" style="font-size:0.75rem; color:var(--text-secondary);">${stock.length} registros</span>
+                    <span id="est-count-label" style="font-size:0.92rem; font-weight:600; color:var(--text-secondary);">Total: ${stock.length} registros</span>
                 </div>
             </div>
             <div style="padding:1rem 1.5rem; display:flex; gap:1rem; flex-wrap:wrap; align-items:center; border-bottom:1px solid var(--border-color);">
@@ -394,7 +394,7 @@ async function _enriquecerEstoqueComErp(stockEnderecado) {
         set('est-card-saldo', todas.reduce((s, p) => s + (Number(p.saldo) || 0), 0).toLocaleString('pt-BR'));
         set('est-card-disp', todas.filter(p => p.status === 'DISPONÍVEL').length.toLocaleString('pt-BR'));
         set('est-card-aend', linhasSem.length.toLocaleString('pt-BR'));
-        set('est-count-label', `${todas.length.toLocaleString('pt-BR')} registros`);
+        set('est-count-label', `Total: ${todas.length.toLocaleString('pt-BR')} registros`);
         filterEstoque();
     } catch (e) {
         console.warn('[Estoque] Falha ao carregar dados do ERP:', e.message);
@@ -436,6 +436,13 @@ window.filterEstoque = function () {
         return matchSearch && matchStatus;
     });
 
+    const estCountEl = document.getElementById('est-count-label');
+    if (estCountEl) {
+        const temFiltroTopo = !!(search || statusFilter);
+        estCountEl.textContent = temFiltroTopo
+            ? `Filtrados: ${filtered.length.toLocaleString('pt-BR')} | Total: ${stock.length.toLocaleString('pt-BR')} registros`
+            : `Total: ${stock.length.toLocaleString('pt-BR')} registros`;
+    }
     const LIMITE = 300;   // milhares de linhas SEM ENDEREÇO travariam a tela
     const cores = {
         'DISPONÍVEL': ['#10b981', 'rgba(16,185,129,0.12)'],
@@ -528,7 +535,7 @@ function renderConsultaEndereco(container) {
                     <span class="material-icons-round" style="font-size:1.1rem; vertical-align:middle;">location_on</span>
                     Consulta por Endereço
                 </h3>
-                <span style="font-size:0.75rem; color:var(--text-secondary);">${addresses.length} endereços</span>
+                <span id="end-count-label" style="font-size:0.92rem; font-weight:600; color:var(--text-secondary);">Total: ${addresses.length} endereços</span>
             </div>
             <div style="padding:1rem 1.5rem; display:flex; gap:1rem; flex-wrap:wrap; align-items:center; border-bottom:1px solid var(--border-color);">
                 <input id="end-search" type="text" placeholder="Buscar por endereço (ex: 01-01-0101)..."
@@ -643,6 +650,14 @@ window.filterEnderecos = function () {
         const matchStatus = !statusFilter || e.status === statusFilter;
         return matchSearch && matchRua && matchStatus;
     });
+
+    const endCountEl = document.getElementById('end-count-label');
+    if (endCountEl) {
+        const temFiltroTopo = !!(search || ruaFilter || statusFilter);
+        endCountEl.textContent = temFiltroTopo
+            ? `Filtrados: ${filtered.length.toLocaleString('pt-BR')} | Total: ${data.length.toLocaleString('pt-BR')} endereços`
+            : `Total: ${data.length.toLocaleString('pt-BR')} endereços`;
+    }
 
     tbody.innerHTML = filtered.map(e => {
         const statusColor = e.status === 'LIVRE' ? '#10b981' : e.status === 'OCUPADO' ? '#3b82f6' : '#ef4444';

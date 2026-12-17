@@ -1,6 +1,6 @@
 {
-  "version": "2.12.30",
-  "date": "2026-12-16",
-  "build": "20261216-1454",
-  "last_change": "Consulta por Endereço exibe descrição do produto (produto/descricao/catálogo ERP) em vez de Produto Sem Nome"
+  "version": "2.12.31",
+  "date": "2026-12-17",
+  "build": "20261217-1748",
+  "last_change": "Exibe quantidade parcial filtrada e total com fonte maior em todas as grids do WMS"
 }

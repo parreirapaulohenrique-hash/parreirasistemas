@@ -747,3 +747,17 @@ body {
     justify-content: space-between;
     gap: 0.4rem;
 }
+
+.wms-filter-count-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    white-space: nowrap;
+}
