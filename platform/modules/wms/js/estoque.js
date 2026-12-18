@@ -443,7 +443,7 @@ window.filterEstoque = function () {
             ? `Filtrados: ${filtered.length.toLocaleString('pt-BR')} | Total: ${stock.length.toLocaleString('pt-BR')} registros`
             : `Total: ${stock.length.toLocaleString('pt-BR')} registros`;
     }
-    const LIMITE = 300;   // milhares de linhas SEM ENDEREÇO travariam a tela
+    const LIMITE = 2000;  // permite filtrar todos os registros nas colunas sem perder itens após a linha 300
     const cores = {
         'DISPONÍVEL': ['#10b981', 'rgba(16,185,129,0.12)'],
         'A ENDEREÇAR': ['#3b82f6', 'rgba(59,130,246,0.12)'],

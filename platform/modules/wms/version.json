@@ -1,6 +1,6 @@
 {
-  "version": "2.12.32",
+  "version": "2.12.33",
   "date": "2026-12-18",
-  "build": "20261218-0823",
-  "last_change": "Retorna fonte dos contadores filtrados/total para o tamanho padrão (0.72rem/0.75rem)"
+  "build": "20261218-1044",
+  "last_change": "Amplia limite de renderização da Consulta de Estoque de 300 para 2.000 registros para filtros de coluna cobrirem toda a base"
 }
