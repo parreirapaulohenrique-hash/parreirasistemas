@@ -1,6 +1,6 @@
 {
-  "version": "2.12.34",
+  "version": "2.12.35",
   "date": "2026-12-18",
-  "build": "20261218-1740",
-  "last_change": "Suporte a múltiplos SKUs por endereço (addr.itens[]) e botão Recuperar Multi-SKUs do histórico na nuvem"
+  "build": "20261218-1745",
+  "last_change": "Atualiza cache-buster (?v=2.12.35) no index.html para forçar carregamento de wms-store.js atualizado"
 }
