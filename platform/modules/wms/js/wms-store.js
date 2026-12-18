@@ -951,9 +951,6 @@ window.WmsStore = (function () {
         await sincronizarEnderecos();
         return { enderecosAtualizados: updates.length, totalItens };
     }
-            return { sucesso: true, cloudSynced: false, cloudError: fsErr.message, enviados: flat.length };
-        }
-    }
 
     /** Estorna/desfaz um item inventariado incorretamente (Local + Firestore) e reconcilia SEM ENDEREÇO */
     async function estornarItemInventariado(endereco, sku, quantidade, dataIso) {
