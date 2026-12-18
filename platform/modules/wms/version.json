@@ -1,6 +1,6 @@
 {
-  "version": "2.12.33",
+  "version": "2.12.34",
   "date": "2026-12-18",
-  "build": "20261218-1044",
-  "last_change": "Amplia limite de renderização da Consulta de Estoque de 300 para 2.000 registros para filtros de coluna cobrirem toda a base"
+  "build": "20261218-1740",
+  "last_change": "Suporte a múltiplos SKUs por endereço (addr.itens[]) e botão Recuperar Multi-SKUs do histórico na nuvem"
 }

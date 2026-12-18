@@ -182,29 +182,45 @@ window.StockManager = {
             }
         });
 
-        // Return flat list of occupied addresses for the table
-        return data.addresses
-            .filter(a => a.status === 'OCUPADO' && a.sku)
-            .map(a => {
-                const totalFisico = Number(a.qty || 0);
-                const reservado = Number(a.reserved || 0);
-                const isBloq = !!(a.blocked || a.status === 'BLOQUEADO' || a.status === 'QUARENTENA');
+        // Return flat list of occupied addresses for the table (expande múltiplos SKUs por endereço)
+        const rows = [];
+        data.addresses.forEach(a => {
+            if (a.status !== 'OCUPADO') return;
+            const addrId = a.id || a.address;
+            const isBloq = !!(a.blocked || a.status === 'BLOQUEADO' || a.status === 'QUARENTENA');
+            const lista = (Array.isArray(a.itens) && a.itens.length > 0)
+                ? a.itens
+                : (a.sku ? [{
+                    sku: a.sku,
+                    produto: a.product || a.produto || a.descricao || 'Produto Sem Nome',
+                    qty: a.qty || 0,
+                    unit: a.unit || 'UN',
+                    lote: a.lote || '-',
+                    validade: a.validade || '',
+                    reserved: a.reserved || 0
+                }] : []);
+            lista.forEach(it => {
+                if (!it || !it.sku) return;
+                const totalFisico = Number(it.qty || 0);
+                const reservado = Number(it.reserved || a.reserved || 0);
                 const bloqueado = isBloq ? totalFisico : 0;
                 const disponivel = isBloq ? 0 : Math.max(0, totalFisico - reservado);
-                return {
-                    sku: a.sku,
-                    desc: a.product || a.produto || a.descricao || 'Produto Sem Nome',
-                    endereco: a.id || a.address,
+                rows.push({
+                    sku: it.sku,
+                    desc: it.produto || it.descricao || it.product || a.product || a.produto || a.descricao || 'Produto Sem Nome',
+                    endereco: addrId,
                     saldo: disponivel,
                     disponivel,
                     reservado,
                     bloqueado,
-                    unidade: a.unit || 'UN',
-                    status: a.blocked ? 'BLOQUEADO' : 'DISPONÍVEL', // Using 'blocked' flag if exists
-                    lote: a.lote || '-',
-                    validade: a.validade || ''
-                };
+                    unidade: it.unit || a.unit || 'UN',
+                    status: a.blocked ? 'BLOQUEADO' : 'DISPONÍVEL',
+                    lote: it.lote || a.lote || '-',
+                    validade: it.validade || a.validade || ''
+                });
             });
+        });
+        return rows;
     }
 };
 
@@ -254,6 +270,10 @@ function renderConsultaEstoque(container) {
                     Consulta de Estoque
                 </h3>
                 <div style="display:flex; align-items:center; gap:.75rem;">
+                    <button id="est-btn-recuperar-multi" class="btn btn-secondary" onclick="recuperarMultiSkuInventario()" style="font-size:.8rem; padding:.35rem .8rem;"
+                        title="Recupera SKUs que dividiam o mesmo endereço a partir do histórico de inventários na nuvem">
+                        <span class="material-icons-round" style="font-size:1rem;">history</span> Recuperar Multi-SKUs
+                    </button>
                     <button id="est-btn-carga-erp" class="btn btn-primary" onclick="cargaInicialSaldoErp()" style="display:none; font-size:.8rem; padding:.35rem .8rem;"
                         title="Cria o saldo SEM ENDEREÇO a partir do saldo do ERP, para distribuir pelos endereços">
                         <span class="material-icons-round" style="font-size:1rem;">move_to_inbox</span> Carga inicial do saldo ERP
@@ -423,6 +443,20 @@ window.cargaInicialSaldoErp = async function () {
     }
 };
 
+window.recuperarMultiSkuInventario = async function () {
+    if (!window.WmsStore || typeof window.WmsStore.reconstruirMultiSkuDoHistorico !== 'function') {
+        return alert('Módulo WmsStore indisponível.');
+    }
+    if (!confirm('Restaurar múltiplos SKUs por endereço a partir do histórico de inventários gravado na nuvem?')) return;
+    try {
+        const res = await window.WmsStore.reconstruirMultiSkuDoHistorico();
+        alert(`✅ Recuperação concluída!\n\nEndereços atualizados: ${res.enderecosAtualizados}\nItens restaurados: ${res.totalItens}`);
+        renderConsultaEstoque(document.getElementById('view-dynamic'));
+    } catch (e) {
+        alert('Erro ao recuperar Multi-SKUs: ' + (e.message || e));
+    }
+};
+
 window.filterEstoque = function () {
     const search = (document.getElementById('est-search-sku')?.value || '').toLowerCase();
     const statusFilter = document.getElementById('est-filter-status')?.value || '';
@@ -580,17 +614,26 @@ function renderConsultaEndereco(container) {
     // Enrich addresses with stock data
     window._enderecoData = addresses.map(a => {
         const addrId = a.id || a.address || `${a.street || a.rua}-${a.building || a.predio}-${a.apartamento || a.apto || a.level || a.andar}${a.position || a.posicao || ''}`;
-        const stockItem = stock.find(s => String(s.endereco || '').toUpperCase() === String(addrId).toUpperCase());
+        const stockItems = stock.filter(s => String(s.endereco || '').toUpperCase() === String(addrId).toUpperCase());
         const pEnd = _parseEnd(addrId, a);
+        const skuTxt = stockItems.length > 1
+            ? stockItems.map(s => s.sku).join(', ')
+            : (stockItems[0] ? stockItems[0].sku : (a.sku || '-'));
+        const prodTxt = stockItems.length > 1
+            ? stockItems.map(s => `${s.sku}: ${s.desc} (${s.saldo})`).join(' | ')
+            : (stockItems[0] ? stockItems[0].desc : (a.product || a.produto || a.descricao || '-'));
+        const qtdTot = stockItems.length > 0
+            ? stockItems.reduce((sum, s) => sum + Number(s.saldo || 0), 0)
+            : Number(a.qty || 0);
         return {
             id: addrId,
             rua: pEnd.rua,
             predio: pEnd.predio,
             apartamento: pEnd.apartamento,
             status: a.status || 'LIVRE',
-            sku: stockItem ? stockItem.sku : (a.sku || '-'),
-            produto: stockItem ? stockItem.desc : (a.product || a.produto || a.descricao || '-'),
-            qtd: stockItem ? stockItem.saldo : (Number(a.qty || 0))
+            sku: skuTxt,
+            produto: prodTxt,
+            qtd: qtdTot
         };
     });
 

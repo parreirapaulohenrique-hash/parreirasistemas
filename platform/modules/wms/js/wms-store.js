@@ -677,7 +677,8 @@ window.WmsStore = (function () {
         }
         if (!flat.length) return { sucesso: true, cloudSynced: true, enviados: 0 };
 
-        // 1. Atualiza wms_mock_data local em memória uma única vez
+        // 1. Atualiza wms_mock_data local em memória uma única vez (suportando múltiplos SKUs por endereço em addr.itens)
+        const endUpdatedMap = new Map();
         try {
             const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
             const isArr = Array.isArray(rawMock);
@@ -688,26 +689,58 @@ window.WmsStore = (function () {
             for (const item of flat) {
                 let addr = addrMap.get(item.endNorm);
                 if (!addr && item.qty > 0) {
-                    addr = { id: item.endNorm, address: item.endNorm, status: 'LIVRE' };
+                    addr = { id: item.endNorm, address: item.endNorm, status: 'LIVRE', itens: [] };
                     addrs.push(addr);
                     addrMap.set(item.endNorm, addr);
                 }
                 if (addr) {
-                    const prevQty = (addr.status === 'OCUPADO' && String(addr.sku || '') === item.sku) ? Number(addr.qty || 0) : 0;
-                    addr.status = item.qty > 0 ? 'OCUPADO' : 'LIVRE';
+                    let lista = Array.isArray(addr.itens) ? addr.itens.map(x => ({ ...x })) : [];
+                    if (!lista.length && addr.status === 'OCUPADO' && addr.sku) {
+                        lista.push({
+                            sku: String(addr.sku),
+                            produto: addr.product || addr.produto || addr.descricao || String(addr.sku),
+                            descricao: addr.descricao || addr.product || addr.produto || String(addr.sku),
+                            qty: Number(addr.qty || 0),
+                            unit: addr.unit || 'UN',
+                            lote: addr.lote || ''
+                        });
+                    }
+                    const existingItem = lista.find(x => String(x.sku) === item.sku);
+                    const prevQty = existingItem ? Number(existingItem.qty || 0) : 0;
                     if (item.qty > 0) {
-                        addr.sku = item.sku;
-                        addr.product = item.desc;
-                        addr.descricao = item.desc;
-                        addr.qty = item.qty;
-                        addr.unit = item.unit;
-                        addr.lote = item.lote || addr.lote || `INV-${new Date().getFullYear()}`;
+                        const novoObj = {
+                            sku: item.sku,
+                            produto: item.desc,
+                            descricao: item.desc,
+                            qty: item.qty,
+                            unit: item.unit,
+                            lote: item.lote || (existingItem && existingItem.lote) || `INV-${new Date().getFullYear()}`
+                        };
+                        if (existingItem) Object.assign(existingItem, novoObj);
+                        else lista.push(novoObj);
+                    } else {
+                        lista = lista.filter(x => String(x.sku) !== item.sku);
+                    }
+
+                    addr.itens = lista;
+                    addr.status = lista.length > 0 ? 'OCUPADO' : 'LIVRE';
+                    if (lista.length > 0) {
+                        const totalQtd = lista.reduce((s, x) => s + Number(x.qty || 0), 0);
+                        addr.sku = lista.length === 1 ? lista[0].sku : lista.map(x => x.sku).join(', ');
+                        addr.product = lista.length === 1 ? lista[0].produto : `${lista.length} SKUs (${lista[0].produto})`;
+                        addr.produto = addr.product;
+                        addr.descricao = addr.product;
+                        addr.qty = totalQtd;
+                        addr.unit = lista[0].unit || 'UN';
+                        addr.lote = lista[0].lote || '';
                     } else {
                         delete addr.sku;
                         delete addr.product;
+                        delete addr.produto;
                         delete addr.descricao;
                         addr.qty = 0;
                     }
+                    endUpdatedMap.set(item.endNorm, addr);
                     if (window.StockManager) {
                         window.StockManager.logTransaction('AJUSTE', item.sku, item.qty - prevQty, 'INVENTARIO', `Inventário no endereço ${item.endNorm} (${prevQty} → ${item.qty})`);
                     }
@@ -759,42 +792,47 @@ window.WmsStore = (function () {
             }
         }
 
-        // 5. Persistência em lote atômico no Firestore (2 ops por item => máx 200 itens por batch)
+        // 5. Persistência em lote atômico no Firestore (agrupado por endereço + logs individuais)
         try {
             const tid = _tid();
             const db = _db();
             const endCol = _enderecosCol(tid);
             const invCol = db.collection('tenants').doc(tid).collection('inventarios');
-            const CHUNK = 200;
+            const ops = [];
 
-            for (let i = 0; i < flat.length; i += CHUNK) {
-                const slice = flat.slice(i, i + CHUNK);
-                const batch = db.batch();
-                for (const item of slice) {
-                    const docId = item.endNorm.replace(/\//g, '_');
-                    const endUpdate = {
-                        id: item.endNorm,
-                        status: item.qty > 0 ? 'OCUPADO' : 'LIVRE',
-                        atualizadoEm: TS(),
-                        ultimoInventario: timestampNow,
-                        inventariadoPor: operador
-                    };
-                    if (item.qty > 0) {
-                        endUpdate.sku = item.sku;
-                        endUpdate.produto = item.desc;
-                        endUpdate.descricao = item.desc;
-                        endUpdate.qty = item.qty;
-                        endUpdate.quantidade = item.qty;
-                        endUpdate.unit = item.unit;
-                    } else {
-                        endUpdate.sku = null;
-                        endUpdate.produto = null;
-                        endUpdate.descricao = null;
-                        endUpdate.qty = 0;
-                        endUpdate.quantidade = 0;
-                    }
-                    batch.set(endCol.doc(docId), endUpdate, { merge: true });
-                    batch.set(invCol.doc(), {
+            endUpdatedMap.forEach((addr, endNorm) => {
+                const docId = endNorm.replace(/\//g, '_');
+                const lista = Array.isArray(addr.itens) ? addr.itens : [];
+                const totalQtd = lista.reduce((s, x) => s + Number(x.qty || 0), 0);
+                const endUpdate = {
+                    id: endNorm,
+                    status: lista.length > 0 ? 'OCUPADO' : 'LIVRE',
+                    itens: lista,
+                    atualizadoEm: TS(),
+                    ultimoInventario: timestampNow,
+                    inventariadoPor: operador
+                };
+                if (lista.length > 0) {
+                    endUpdate.sku = lista.length === 1 ? lista[0].sku : lista.map(x => x.sku).join(', ');
+                    endUpdate.produto = lista.length === 1 ? lista[0].produto : `${lista.length} SKUs (${lista[0].produto})`;
+                    endUpdate.descricao = endUpdate.produto;
+                    endUpdate.qty = totalQtd;
+                    endUpdate.quantidade = totalQtd;
+                    endUpdate.unit = lista[0].unit || 'UN';
+                } else {
+                    endUpdate.sku = null;
+                    endUpdate.produto = null;
+                    endUpdate.descricao = null;
+                    endUpdate.qty = 0;
+                    endUpdate.quantidade = 0;
+                }
+                ops.push({ ref: endCol.doc(docId), data: endUpdate, merge: true });
+            });
+
+            for (const item of flat) {
+                ops.push({
+                    ref: invCol.doc(),
+                    data: {
                         data: timestampNow,
                         endereco: item.endNorm,
                         sku: item.sku,
@@ -804,15 +842,115 @@ window.WmsStore = (function () {
                         empId,
                         criadoEm: TS(),
                         tenantId: tid
-                    });
-                }
+                    },
+                    merge: false
+                });
+            }
+
+            const CHUNK = 400;
+            for (let i = 0; i < ops.length; i += CHUNK) {
+                const batch = db.batch();
+                ops.slice(i, i + CHUNK).forEach(op => {
+                    if (op.merge) batch.set(op.ref, op.data, { merge: true });
+                    else batch.set(op.ref, op.data);
+                });
                 await batch.commit();
             }
 
-            console.log(`☁️ [WmsStore] Lote de ${flat.length} item(ns) sincronizado em batch no Firestore!`);
+            console.log(`☁️ [WmsStore] Lote de ${flat.length} item(ns) em ${endUpdatedMap.size} endereço(s) sincronizado em batch!`);
             return { sucesso: true, cloudSynced: true, enviados: flat.length };
         } catch (fsErr) {
             console.warn('[WmsStore] Falha ao sincronizar lote no Firestore (salvo localmente):', fsErr.message);
+            return { sucesso: true, cloudSynced: false, cloudError: fsErr.message, enviados: flat.length };
+        }
+    }
+
+    /** Reconstrói múltiplos SKUs por endereço a partir do histórico da coleção inventarios no Firestore */
+    async function reconstruirMultiSkuDoHistorico() {
+        const tid = _tid();
+        const db = _db();
+        const empId = (window.WmsFilial && window.WmsFilial.getEmpId) ? window.WmsFilial.getEmpId() : 1;
+        const invSnap = await db.collection('tenants').doc(tid).collection('inventarios').get();
+        const endCol = _enderecosCol(tid);
+        const endSnap = await endCol.get();
+
+        // Agrupa último lançamento por (endereco, sku)
+        const porEndSku = new Map();
+        invSnap.docs.forEach(d => {
+            const r = d.data() || {};
+            if (r.empId != null && Number(r.empId) !== Number(empId)) return;
+            const end = String(r.endereco || '').trim().toUpperCase();
+            const sku = String(r.sku || '').trim();
+            if (!end || !sku) return;
+            const k = `${end}|${sku}`;
+            const dt = String(r.data || '');
+            const prev = porEndSku.get(k);
+            if (!prev || dt >= prev.data) {
+                porEndSku.set(k, {
+                    end,
+                    sku,
+                    produto: r.descricao || sku,
+                    descricao: r.descricao || sku,
+                    qty: Number(r.quantidade || 0),
+                    unit: 'UN',
+                    data: dt
+                });
+            }
+        });
+
+        const porEndereco = new Map();
+        porEndSku.forEach(v => {
+            if (v.qty <= 0) return;
+            if (!porEndereco.has(v.end)) porEndereco.set(v.end, []);
+            porEndereco.get(v.end).push({
+                sku: v.sku,
+                produto: v.produto,
+                descricao: v.descricao,
+                qty: v.qty,
+                unit: v.unit
+            });
+        });
+
+        const endExistentes = new Map();
+        endSnap.docs.forEach(d => endExistentes.set(String(d.id || '').toUpperCase(), { docId: d.id, ...d.data() }));
+
+        const updates = [];
+        let totalItens = 0;
+        porEndereco.forEach((itensHist, endNorm) => {
+            const doc = endExistentes.get(endNorm) || endExistentes.get(endNorm.replace(/\./g, '_'));
+            const atuais = (doc && Array.isArray(doc.itens)) ? doc.itens : (doc && doc.sku && doc.status === 'OCUPADO' ? [{ sku: doc.sku, produto: doc.produto || doc.sku, descricao: doc.descricao || doc.sku, qty: Number(doc.qty || 0), unit: doc.unit || 'UN' }] : []);
+            const mergedMap = new Map();
+            itensHist.forEach(x => mergedMap.set(String(x.sku), x));
+            atuais.forEach(x => { if (x.sku && !mergedMap.has(String(x.sku))) mergedMap.set(String(x.sku), x); });
+            const merged = [...mergedMap.values()].filter(x => Number(x.qty || 0) > 0);
+            if (merged.length > atuais.length || (merged.length > 1 && (!doc || !Array.isArray(doc.itens)))) {
+                const targetDocId = doc ? doc.docId : endNorm.replace(/\//g, '_');
+                const totalQtd = merged.reduce((s, x) => s + Number(x.qty || 0), 0);
+                updates.push({
+                    ref: endCol.doc(targetDocId),
+                    data: {
+                        status: 'OCUPADO',
+                        itens: merged,
+                        sku: merged.length === 1 ? merged[0].sku : merged.map(x => x.sku).join(', '),
+                        produto: merged.length === 1 ? merged[0].produto : `${merged.length} SKUs (${merged[0].produto})`,
+                        descricao: merged.length === 1 ? merged[0].produto : `${merged.length} SKUs (${merged[0].produto})`,
+                        qty: totalQtd,
+                        quantidade: totalQtd,
+                        atualizadoEm: TS()
+                    }
+                });
+                totalItens += merged.length;
+            }
+        });
+
+        for (let i = 0; i < updates.length; i += 400) {
+            const batch = db.batch();
+            updates.slice(i, i + 400).forEach(u => batch.set(u.ref, u.data, { merge: true }));
+            await batch.commit();
+        }
+        await sincronizarEnderecos();
+        return { enderecosAtualizados: updates.length, totalItens };
+    }
             return { sucesso: true, cloudSynced: false, cloudError: fsErr.message, enviados: flat.length };
         }
     }
@@ -1363,6 +1501,7 @@ window.WmsStore = (function () {
         validarAlocacaoArmazenagem,
         salvarItemInventariado,
         salvarLoteInventariado,
+        reconstruirMultiSkuDoHistorico,
         estornarItemInventariado,
         criarTarefaInventario,
         listarTarefasInventario,
