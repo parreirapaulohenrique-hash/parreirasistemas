@@ -1,6 +1,6 @@
 {
-  "version": "2.12.31",
-  "date": "2026-12-17",
-  "build": "20261217-1748",
-  "last_change": "Exibe quantidade parcial filtrada e total com fonte maior em todas as grids do WMS"
+  "version": "2.12.32",
+  "date": "2026-12-18",
+  "build": "20261218-0823",
+  "last_change": "Retorna fonte dos contadores filtrados/total para o tamanho padrão (0.72rem/0.75rem)"
 }

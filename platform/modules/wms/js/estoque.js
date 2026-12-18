@@ -258,7 +258,7 @@ function renderConsultaEstoque(container) {
                         title="Cria o saldo SEM ENDEREÇO a partir do saldo do ERP, para distribuir pelos endereços">
                         <span class="material-icons-round" style="font-size:1rem;">move_to_inbox</span> Carga inicial do saldo ERP
                     </button>
-                    <span id="est-count-label" style="font-size:0.92rem; font-weight:600; color:var(--text-secondary);">Total: ${stock.length} registros</span>
+                    <span id="est-count-label" style="font-size:0.75rem; color:var(--text-secondary);">Total: ${stock.length} registros</span>
                 </div>
             </div>
             <div style="padding:1rem 1.5rem; display:flex; gap:1rem; flex-wrap:wrap; align-items:center; border-bottom:1px solid var(--border-color);">
@@ -535,7 +535,7 @@ function renderConsultaEndereco(container) {
                     <span class="material-icons-round" style="font-size:1.1rem; vertical-align:middle;">location_on</span>
                     Consulta por Endereço
                 </h3>
-                <span id="end-count-label" style="font-size:0.92rem; font-weight:600; color:var(--text-secondary);">Total: ${addresses.length} endereços</span>
+                <span id="end-count-label" style="font-size:0.75rem; color:var(--text-secondary);">Total: ${addresses.length} endereços</span>
             </div>
             <div style="padding:1rem 1.5rem; display:flex; gap:1rem; flex-wrap:wrap; align-items:center; border-bottom:1px solid var(--border-color);">
                 <input id="end-search" type="text" placeholder="Buscar por endereço (ex: 01-01-0101)..."
