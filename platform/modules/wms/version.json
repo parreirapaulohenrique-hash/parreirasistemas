@@ -1,6 +1,6 @@
 {
-  "version": "2.12.36",
+  "version": "2.12.37",
   "date": "2026-12-18",
-  "build": "20261218-1748",
-  "last_change": "Corrige fechamento de bloco em wms-store.js para carregar WmsStore e Recuperar Multi-SKUs"
+  "build": "20261218-1758",
+  "last_change": "Preserva múltiplos SKUs também em salvarItemInventariado e exibe diagnóstico completo na recuperação da nuvem"
 }

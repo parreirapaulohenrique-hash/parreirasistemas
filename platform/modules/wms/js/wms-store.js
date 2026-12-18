@@ -521,133 +521,18 @@ window.WmsStore = (function () {
         return resultado;
     }
 
-    /** Grava item inventariado no estoque de endereço (Local + Firestore) e reconcilia SEM ENDEREÇO */
+    /** Grava item inventariado no estoque de endereço (Local + Firestore) preservando múltiplos SKUs por endereço */
     async function salvarItemInventariado(endereco, produto, quantidade, operador = 'Operador') {
-        const endNorm = (endereco || '').trim().toUpperCase();
-        const qty = Number(quantidade) || 0;
-        const sku = String(produto.referencia || produto.sku || produto.codigoFab || produto.codigoErp || '').trim();
-        const desc = produto.descricao || produto.desc || sku;
-        const unit = produto.un || produto.unidade || 'UN';
-        const suf = window.getBranchSuffix ? window.getBranchSuffix() : (window.getTenantSuffix ? window.getTenantSuffix() : '');
-
-        // 1. Atualiza wms_mock_data localmente com o valor exato inventariado no endereço (sem somar em duplicidade)
-        let prevQty = 0;
-        try {
-            const rawMock = JSON.parse(localStorage.getItem('wms_mock_data' + suf) || '[]');
-            const isArr = Array.isArray(rawMock);
-            const addrs = isArr ? rawMock : (rawMock.addresses || []);
-            let addr = addrs.find(a => (a.id || a.address || a.codigo || '').trim().toUpperCase() === endNorm);
-            if (!addr && qty > 0) {
-                addr = { id: endNorm, address: endNorm, status: 'LIVRE' };
-                addrs.push(addr);
-            }
-            if (addr) {
-                prevQty = (addr.status === 'OCUPADO' && String(addr.sku || '') === sku) ? Number(addr.qty || 0) : 0;
-                addr.status = qty > 0 ? 'OCUPADO' : 'LIVRE';
-                if (qty > 0) {
-                    addr.sku = sku;
-                    addr.product = desc;
-                    addr.descricao = desc;
-                    addr.qty = qty;
-                    addr.unit = unit;
-                    addr.lote = produto.lote || addr.lote || `INV-${new Date().getFullYear()}`;
-                } else {
-                    delete addr.sku;
-                    delete addr.product;
-                    delete addr.descricao;
-                    addr.qty = 0;
-                }
-                localStorage.setItem('wms_mock_data' + suf, JSON.stringify(isArr ? addrs : { addresses: addrs }));
-            }
-        } catch (errMock) {
-            console.warn('[WmsStore] Erro ao atualizar cache wms_mock_data local:', errMock);
-        }
-
-        if (window.StockManager) {
-            window.StockManager.logTransaction('AJUSTE', sku, qty - prevQty, 'INVENTARIO', `Inventário no endereço ${endNorm} (${prevQty} → ${qty})`);
-        }
-
-        // Reconcilia SEM ENDEREÇO = Saldo ERP − Σ Endereçado deste SKU (suporta Picking + múltiplos Pulmões)
-        if (sku && window.WmsErpCatalog && typeof window.WmsErpCatalog.reconciliarSkuSemEndereco === 'function') {
-            window.WmsErpCatalog.reconciliarSkuSemEndereco(sku).catch(() => { });
-        }
-
-        // 3. Atualiza wms_estoque local
-        try {
-            const estoque = JSON.parse(localStorage.getItem('wms_estoque' + suf) || '[]');
-            const itemEst = estoque.find(e => (e.endereco || '').toUpperCase() === endNorm && e.sku === sku);
-            if (itemEst) {
-                itemEst.qtd = qty;
-            } else if (qty > 0) {
-                estoque.push({ sku, desc, endereco: endNorm, qtd: qty, lote: produto.lote || '', status: 'NORMAL' });
-            }
-            localStorage.setItem('wms_estoque' + suf, JSON.stringify(estoque));
-        } catch (_) { }
-
-        // 4. Grava registro no histórico de inventário (localStorage) sem duplicar mesmo endereço + SKU
-        try {
-            const histKey = 'wms_inventario_logs' + suf;
-            let logs = JSON.parse(localStorage.getItem(histKey) || '[]');
-            logs = logs.filter(l => !((l.endereco || '').toUpperCase() === endNorm && String(l.sku || '') === sku));
-            logs.unshift({
-                data: new Date().toISOString(),
-                endereco: endNorm,
-                sku: sku,
-                descricao: desc,
-                quantidade: qty,
-                operador: operador
-            });
-            if (logs.length > 500) logs.pop();
-            localStorage.setItem(histKey, JSON.stringify(logs));
-        } catch (_) { }
-
-        // 5. PERSISTÊNCIA FIRESTORE (Nuvem em Tempo Real)
-        try {
-            const tid = _tid();
-            const timestampNow = new Date().toISOString();
-
-            // 5a. Atualiza documento do Endereço no Firestore
-            const endUpdate = {
-                status: qty > 0 ? 'OCUPADO' : 'LIVRE',
-                atualizadoEm: TS(),
-                ultimoInventario: timestampNow,
-                inventariadoPor: operador
-            };
-            if (qty > 0) {
-                endUpdate.sku = sku;
-                endUpdate.produto = desc;
-                endUpdate.descricao = desc;
-                endUpdate.qty = qty;
-                endUpdate.quantidade = qty;
-                endUpdate.unit = unit;
-            } else {
-                endUpdate.sku = null;
-                endUpdate.produto = null;
-                endUpdate.descricao = null;
-                endUpdate.qty = 0;
-                endUpdate.quantidade = 0;
-            }
-            await atualizarEndereco(endNorm, endUpdate, true);
-
-            // 5b. Registra log de inventário no Firestore do tenant
-            await _db().collection('tenants').doc(tid).collection('inventarios').add({
-                data: timestampNow,
-                endereco: endNorm,
-                sku: sku,
-                descricao: desc,
-                quantidade: qty,
-                operador: operador,
-                empId: (window.WmsFilial && window.WmsFilial.getEmpId) ? window.WmsFilial.getEmpId() : 1,
-                criadoEm: TS(),
-                tenantId: tid
-            }).catch(e => console.warn('[WmsStore] Falha ao gravar log no Firestore:', e.message));
-
-            console.log(`☁️ [WmsStore] Inventário de ${endNorm} (${sku}: ${qty} un) sincronizado em tenants/${tid}/enderecos${_empSuf()}!`);
-            return { sucesso: true, cloudSynced: true, tenantId: tid, empSuf: _empSuf(), endereco: endNorm, sku, quantidade: qty };
-        } catch (fsErr) {
-            console.warn('[WmsStore] Não foi possível sincronizar inventário no Firestore agora (salvo localmente):', fsErr.message);
-            return { sucesso: true, cloudSynced: false, cloudError: fsErr.message, endereco: endNorm, sku, quantidade: qty };
-        }
+        const res = await salvarLoteInventariado([{
+            endereco,
+            itens: [{ ...(produto || {}), quantidade }]
+        }], operador);
+        return {
+            ...res,
+            endereco: (endereco || '').trim().toUpperCase(),
+            sku: String(produto?.referencia || produto?.sku || produto?.codigoFab || produto?.codigoErp || '').trim(),
+            quantidade: Number(quantidade) || 0
+        };
     }
 
     /** Grava um lote inteiro de endereços inventariados em batch (1 única escrita em nuvem por lote) */
@@ -876,9 +761,15 @@ window.WmsStore = (function () {
 
         // Agrupa último lançamento por (endereco, sku)
         const porEndSku = new Map();
+        let logsDaFilial = 0;
+        let logsOutrasFiliais = 0;
         invSnap.docs.forEach(d => {
             const r = d.data() || {};
-            if (r.empId != null && Number(r.empId) !== Number(empId)) return;
+            if (r.empId != null && Number(r.empId) !== Number(empId)) {
+                logsOutrasFiliais++;
+                return;
+            }
+            logsDaFilial++;
             const end = String(r.endereco || '').trim().toUpperCase();
             const sku = String(r.sku || '').trim();
             if (!end || !sku) return;
@@ -949,7 +840,17 @@ window.WmsStore = (function () {
             await batch.commit();
         }
         await sincronizarEnderecos();
-        return { enderecosAtualizados: updates.length, totalItens };
+        let totalItensUnicosFilial = 0;
+        porEndereco.forEach(arr => { totalItensUnicosFilial += arr.length; });
+        return {
+            enderecosAtualizados: updates.length,
+            totalItens,
+            totalLogsNuvem: invSnap.size,
+            logsDaFilial,
+            logsOutrasFiliais,
+            enderecosComHistorico: porEndereco.size,
+            totalItensUnicosFilial
+        };
     }
 
     /** Estorna/desfaz um item inventariado incorretamente (Local + Firestore) e reconcilia SEM ENDEREÇO */
