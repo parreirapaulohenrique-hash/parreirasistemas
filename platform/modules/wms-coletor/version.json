@@ -1,5 +1,5 @@
 {
-  "version": "3.23.37",
-  "build": 188,
-  "last_change": "2026-12-11: Mantém apenas busca exata de endereço cadastrado no coletor (sem tolerância por aproximação)"
+  "version": "3.23.38",
+  "build": 189,
+  "last_change": "2026-12-18: Atualiza cache-buster dos scripts no index.html do coletor para usar wms-store.js Multi-SKU"
 }

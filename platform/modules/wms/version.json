@@ -1,6 +1,6 @@
 {
-  "version": "2.12.37",
+  "version": "2.12.38",
   "date": "2026-12-18",
-  "build": "20261218-1758",
-  "last_change": "Preserva múltiplos SKUs também em salvarItemInventariado e exibe diagnóstico completo na recuperação da nuvem"
+  "build": "20261218-1812",
+  "last_change": "Atualiza cache-buster do coletor para wms-store.js Multi-SKU e diagnóstico na nuvem"
 }
