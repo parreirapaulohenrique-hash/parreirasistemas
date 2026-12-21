@@ -1,6 +1,6 @@
 {
-  "version": "2.12.40",
+  "version": "2.12.41",
   "date": "2026-12-21",
-  "build": "20261221-0838",
-  "last_change": "Aplica filtros e botões Excel/PDF de forma síncrona ao montar tabelas (elimina delay e piscada)"
+  "build": "20261221-0844",
+  "last_change": "Fixa largura mínima das colunas SKU, Descrição e Endereço na Consulta de Estoque para evitar oscilação de quebra de texto"
 }

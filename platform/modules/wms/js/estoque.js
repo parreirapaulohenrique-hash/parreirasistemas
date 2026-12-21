@@ -304,9 +304,9 @@ function renderConsultaEstoque(container) {
                 <table class="data-table" id="est-table">
                     <thead>
                         <tr>
-                            <th>SKU</th>
-                            <th>Descrição</th>
-                            <th>Endereço</th>
+                            <th style="min-width:85px;">SKU</th>
+                            <th style="min-width:260px;">Descrição</th>
+                            <th style="min-width:120px;">Endereço</th>
                             <th style="text-align:right;" title="Saldo disponível no endereço WMS (descontando bloqueados e reservados)">Disp. WMS</th>
                             <th style="text-align:right;" title="Saldo disponível do produto no ERP">Disp. ERP</th>
                             <th style="text-align:right;" title="Diferença de disponíveis: Total Disp. WMS − Disp. ERP">Dif. Disp.</th>
