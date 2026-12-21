@@ -1,5 +1,5 @@
 {
-  "version": "3.23.39",
-  "build": 190,
-  "last_change": "2026-12-21: Atualiza contadores da Home do Coletor automaticamente após sincronizar endereços da nuvem"
+  "version": "3.23.40",
+  "build": 191,
+  "last_change": "2026-12-21: Inspetor e recuperador do cache local do aparelho (🔍 Ver Cache) e mesclagem de múltiplos SKUs em concluirVao"
 }

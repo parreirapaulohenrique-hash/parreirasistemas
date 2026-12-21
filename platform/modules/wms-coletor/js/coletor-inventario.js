@@ -570,7 +570,12 @@ window.ColetorInventario = (function () {
             contadoEm: new Date().toISOString()
         };
         if (idxExist >= 0) {
-            lote[idxExist] = registro;
+            // Mescla novos itens com os já existentes nesse endereço no lote (não sobrescreve outros SKUs)
+            const prevItens = Array.isArray(lote[idxExist].itens) ? lote[idxExist].itens : [];
+            const mapa = new Map();
+            prevItens.forEach(it => mapa.set(String(it.sku), { ...it }));
+            registro.itens.forEach(it => mapa.set(String(it.sku), { ...it }));
+            lote[idxExist] = { ...registro, itens: [...mapa.values()] };
         } else {
             lote.push(registro);
         }
@@ -823,10 +828,16 @@ window.ColetorInventario = (function () {
                             <span class="material-icons-round" style="font-size:1rem;">history</span>
                             Últimos Endereços (Correção / Estorno)
                         </span>
-                        <button onclick="window.ColetorInventario.sincronizarNuvem()"
-                            style="background:rgba(14,165,233,.18);border:1px solid rgba(14,165,233,.4);color:#38bdf8;padding:.25rem .55rem;border-radius:6px;font-size:.68rem;font-weight:700;cursor:pointer;white-space:nowrap;">
-                            ☁ Enviar p/ Nuvem
-                        </button>
+                        <div style="display:flex;gap:.35rem;align-items:center;">
+                            <button onclick="window.ColetorInventario.inspecionarCacheAparelho()"
+                                style="background:rgba(148,163,184,.16);border:1px solid rgba(148,163,184,.35);color:#cbd5e1;padding:.25rem .5rem;border-radius:6px;font-size:.68rem;font-weight:700;cursor:pointer;white-space:nowrap;">
+                                🔍 Ver Cache
+                            </button>
+                            <button onclick="window.ColetorInventario.sincronizarNuvem()"
+                                style="background:rgba(14,165,233,.18);border:1px solid rgba(14,165,233,.4);color:#38bdf8;padding:.25rem .55rem;border-radius:6px;font-size:.68rem;font-weight:700;cursor:pointer;white-space:nowrap;">
+                                ☁ Enviar p/ Nuvem
+                            </button>
+                        </div>
                     </div>
                     <div style="display:flex;flex-direction:column;gap:.4rem;">
                         ${recentes.map((l, idx) => `
@@ -914,6 +925,91 @@ window.ColetorInventario = (function () {
         render();
     }
 
+    async function inspecionarCacheAparelho() {
+        const resumo = [];
+        const itensRecuperaveis = [];
+        const porEndSku = new Map();
+        const addItem = (end, sku, desc, qty) => {
+            const e = String(end || '').trim().toUpperCase();
+            const s = String(sku || '').trim();
+            const q = Number(qty || 0);
+            if (!e || !s || q <= 0) return;
+            porEndSku.set(`${e}|${s}`, { endereco: e, sku: s, descricao: desc || s, quantidade: q });
+        };
+
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k) continue;
+            if (!/^(wms_inv_lote|wms_inventario_logs|wms_mock_data|wms_kardex|wms_offline_queue)/i.test(k)) continue;
+            try {
+                const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+                if (k.startsWith('wms_inv_lote') && Array.isArray(parsed)) {
+                    let qtdItens = 0;
+                    parsed.forEach(reg => (reg.itens || []).forEach(it => {
+                        qtdItens++;
+                        addItem(reg.endereco, it.sku, it.descricao, it.quantidade);
+                    }));
+                    resumo.push(`• ${k}: ${parsed.length} end. (${qtdItens} itens)`);
+                } else if (k.startsWith('wms_inventario_logs') && Array.isArray(parsed)) {
+                    parsed.forEach(l => addItem(l.endereco, l.sku, l.descricao, l.quantidade));
+                    resumo.push(`• ${k}: ${parsed.length} lançamento(s)`);
+                } else if (k.startsWith('wms_mock_data')) {
+                    const arr = Array.isArray(parsed) ? parsed : (parsed?.addresses || []);
+                    const ocup = arr.filter(a => a.status === 'OCUPADO');
+                    let skuCount = 0;
+                    ocup.forEach(a => {
+                        if (Array.isArray(a.itens) && a.itens.length) {
+                            a.itens.forEach(it => { skuCount++; addItem(a.id || a.address, it.sku, it.produto || it.descricao, it.qty); });
+                        } else if (a.sku) {
+                            skuCount++;
+                            addItem(a.id || a.address, a.sku, a.product || a.produto || a.descricao, a.qty);
+                        }
+                    });
+                    resumo.push(`• ${k}: ${ocup.length} end. ocupados (${skuCount} SKUs)`);
+                } else if (k.startsWith('wms_kardex') && Array.isArray(parsed)) {
+                    const invs = parsed.filter(x => String(x.doc || '').includes('INVENTARIO'));
+                    resumo.push(`• ${k}: ${parsed.length} mov. (${invs.length} inventário)`);
+                } else if (k.startsWith('wms_offline_queue') && Array.isArray(parsed)) {
+                    resumo.push(`• ${k}: ${parsed.length} na fila offline`);
+                }
+            } catch (_) { }
+        }
+
+        porEndSku.forEach(v => itensRecuperaveis.push(v));
+        const msg = `📱 DIAGNÓSTICO DO CACHE DO APARELHO\n\n`
+            + (resumo.length ? resumo.join('\n') : 'Nenhuma chave de inventário encontrada no cache local.')
+            + `\n\nTotal único encontrado no aparelho: ${itensRecuperaveis.length} item(ns) (Endereço + SKU).\n\nDeseja enviar TODOS esses ${itensRecuperaveis.length} item(ns) do cache deste aparelho para a nuvem do WMS agora?`;
+
+        if (itensRecuperaveis.length === 0) {
+            alert(msg.replace(/\n\nDeseja enviar.*$/, ''));
+            return;
+        }
+        if (!confirm(msg)) return;
+
+        // Agrupa por endereço para salvarLoteInventariado
+        const porEnd = new Map();
+        itensRecuperaveis.forEach(it => {
+            if (!porEnd.has(it.endereco)) porEnd.set(it.endereco, []);
+            porEnd.get(it.endereco).push({ sku: it.sku, descricao: it.descricao, quantidade: it.quantidade });
+        });
+        const lote = [...porEnd.entries()].map(([endereco, itens]) => ({ endereco, itens }));
+
+        const user = JSON.parse(localStorage.getItem('logged_user') || '{"nome":"Coletor"}');
+        const opNome = user.nome || user.login || 'Coletor';
+        if (window.WmsStore && typeof window.WmsStore.salvarLoteInventariado === 'function') {
+            const res = await window.WmsStore.salvarLoteInventariado(lote, opNome);
+            if (res && res.cloudSynced) {
+                if (window.Feedback) window.Feedback.beep('success');
+                showToast(`☁ ${res.enviados} item(ns) do cache enviados para o WMS!`, 'success');
+            } else {
+                showToast(`⚠ Falha ao enviar para a nuvem: ${res?.cloudError || 'sem conexão'}`, 'warning');
+            }
+        } else {
+            showToast('WmsStore indisponível no aparelho. Toque em Atualizar primeiro.', 'error');
+        }
+        render();
+    }
+
     return {
         render,
         selecionarEnderecoManual,
@@ -931,6 +1027,7 @@ window.ColetorInventario = (function () {
         recarregarTarefas,
         estornarRegistro,
         sincronizarNuvem,
+        inspecionarCacheAparelho,
         handleScan
     };
 
