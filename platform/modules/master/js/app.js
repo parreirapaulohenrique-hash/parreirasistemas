@@ -586,6 +586,7 @@ window.saveFirestoreUser = async function() {
                     payload.senhaHash = await ParreiraAuth._hash(novaSenha);
                 }
                 await db.collection('tenants').doc(newTenantId).collection('users').doc(docId).set(payload, { merge: true });
+                await db.collection('users_index').doc(String(login).toLowerCase()).set({ tenantId: newTenantId }, { merge: true }).catch(() => {});
                 await oldRef.delete().catch(() => {});
             })());
         } else {
