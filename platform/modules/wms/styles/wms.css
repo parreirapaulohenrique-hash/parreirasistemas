@@ -761,3 +761,50 @@ body {
     border: 1px solid rgba(56, 189, 248, 0.35);
     white-space: nowrap;
 }
+
+.wms-grid-export-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.wms-export-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.wms-export-btn:active {
+    transform: scale(0.97);
+}
+
+.wms-export-xlsx {
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.35);
+}
+
+.wms-export-xlsx:hover {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: #10b981;
+}
+
+.wms-export-pdf {
+    color: #f87171;
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+.wms-export-pdf:hover {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: #f87171;
+}

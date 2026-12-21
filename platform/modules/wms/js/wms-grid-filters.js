@@ -458,8 +458,185 @@ window.WmsGridFilters = (function () {
         searchEl.focus();
     }
 
+    function _ensureSheetJS() {
+        if (window.XLSX) return Promise.resolve(window.XLSX);
+        return new Promise((resolve, reject) => {
+            const existing = document.querySelector('script[data-wms-xlsx]');
+            if (existing) {
+                const t = setInterval(() => {
+                    if (window.XLSX) { clearInterval(t); resolve(window.XLSX); }
+                }, 80);
+                setTimeout(() => { clearInterval(t); reject(new Error('Timeout ao carregar biblioteca Excel.')); }, 10000);
+                return;
+            }
+            const s = document.createElement('script');
+            s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+            s.dataset.wmsXlsx = '1';
+            s.onload = () => resolve(window.XLSX);
+            s.onerror = () => reject(new Error('Falha ao carregar biblioteca Excel (XLSX).'));
+            document.head.appendChild(s);
+        });
+    }
+
+    function _getReportTitle(table) {
+        const card = table.closest('.card');
+        const h = card && card.querySelector('.card-header h3, .card-header h2, .card-header strong');
+        let txt = h ? h.textContent.replace(/\s+/g, ' ').trim() : '';
+        // Remove possíveis nomes de ícones material-icons-round concatenados
+        if (h) {
+            const clone = h.cloneNode(true);
+            clone.querySelectorAll('.material-icons, .material-icons-round').forEach(i => i.remove());
+            txt = clone.textContent.replace(/\s+/g, ' ').trim();
+        }
+        return txt || 'Relatório WMS';
+    }
+
+    function _extractTableData(table) {
+        const thead = table.querySelector('thead');
+        const tbody = table.querySelector('tbody');
+        if (!thead || !tbody) return { headers: [], rows: [] };
+        const ths = [...(thead.querySelector('tr')?.querySelectorAll('th') || [])];
+        const cols = [];
+        ths.forEach((th, idx) => {
+            if (!_isFilterableHeader(th)) return;
+            const clone = th.cloneNode(true);
+            clone.querySelectorAll('.wms-sort-ind').forEach(el => el.remove());
+            cols.push({ idx, label: clone.textContent.replace(/\s+/g, ' ').trim() });
+        });
+        const rows = [];
+        [...tbody.querySelectorAll('tr')].forEach(tr => {
+            if (tr.style.display === 'none' || tr.classList.contains('wms-filter-empty')) return;
+            const cells = tr.querySelectorAll('td');
+            if (cells.length === 1 && cells[0].hasAttribute('colspan')) return;
+            rows.push(cols.map(c => {
+                const raw = (cells[c.idx]?.textContent || '').replace(/\s+/g, ' ').trim();
+                return raw;
+            }));
+        });
+        return { headers: cols.map(c => c.label), rows };
+    }
+
+    async function _exportTableExcel(table) {
+        const { headers, rows } = _extractTableData(table);
+        if (!rows.length) {
+            alert('Nenhum registro visível para exportar.');
+            return;
+        }
+        try {
+            const XLSX = await _ensureSheetJS();
+            const title = _getReportTitle(table);
+            const aoa = [headers, ...rows.map(r => r.map(v => {
+                const num = _parseNumValue(v);
+                return num !== null ? num : v;
+            }))];
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!cols'] = headers.map((h, i) => {
+                const maxLen = Math.max(h.length, ...rows.slice(0, 100).map(r => String(r[i] || '').length));
+                return { wch: Math.min(48, Math.max(10, maxLen + 3)) };
+            });
+            const wb = XLSX.utils.book_new();
+            const sheetName = title.replace(/[\\\/\?\*\[\]:]/g, '').slice(0, 31) || 'Relatorio';
+            XLSX.utils.book_append_sheet(wb, ws, sheetName);
+            const slug = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').toLowerCase() || 'relatorio_wms';
+            const dt = new Date().toISOString().slice(0, 10);
+            XLSX.writeFile(wb, `${slug}_${dt}.xlsx`);
+        } catch (err) {
+            alert('Erro ao exportar Excel: ' + (err.message || err));
+        }
+    }
+
+    function _printTablePdf(table) {
+        const { headers, rows } = _extractTableData(table);
+        if (!rows.length) {
+            alert('Nenhum registro visível para imprimir.');
+            return;
+        }
+        const title = _getReportTitle(table);
+        const filial = document.getElementById('wmsFilialBadge')?.textContent?.trim()
+            || document.querySelector('[onclick*="abrirSeletorFilial"]')?.textContent?.trim()
+            || 'WMS';
+        const nowStr = new Date().toLocaleString('pt-BR');
+        const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>${esc(title)}</title>
+<style>
+  @page { size: landscape; margin: 10mm; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #111827; margin: 0; font-size: 11px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1e293b; padding-bottom: 8px; margin-bottom: 10px; }
+  .head h1 { margin: 0; font-size: 16px; color: #0f172a; }
+  .meta { font-size: 10px; color: #475569; text-align: right; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; }
+  th { background: #f1f5f9; font-weight: 700; font-size: 10px; text-transform: uppercase; color: #0f172a; }
+  tr:nth-child(even) td { background: #f8fafc; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <div style="font-size:10px;color:#475569;font-weight:700;">BÚSSOLA WMS • ${esc(filial)}</div>
+      <h1>${esc(title)}</h1>
+    </div>
+    <div class="meta">
+      <div>Emitido em: ${esc(nowStr)}</div>
+      <div>Registros: <strong>${rows.length.toLocaleString('pt-BR')}</strong></div>
+    </div>
+  </div>
+  <table>
+    <thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table>
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 200); };<\/script>
+</body>
+</html>`;
+        const win = window.open('', '_blank');
+        if (!win) {
+            alert('Permita pop-ups no navegador para gerar a impressão em PDF.');
+            return;
+        }
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+    }
+
+    function _injectExportButtons(table) {
+        const card = table.closest('.card');
+        const header = card && card.querySelector('.card-header');
+        if (!header || header.querySelector('.wms-grid-export-wrap')) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'wms-grid-export-wrap';
+
+        const btnXlsx = document.createElement('button');
+        btnXlsx.type = 'button';
+        btnXlsx.className = 'wms-export-btn wms-export-xlsx';
+        btnXlsx.title = 'Exportar registros visíveis para Excel (.xlsx)';
+        btnXlsx.textContent = '📊 Excel';
+        btnXlsx.addEventListener('click', () => _exportTableExcel(table));
+
+        const btnPdf = document.createElement('button');
+        btnPdf.type = 'button';
+        btnPdf.className = 'wms-export-btn wms-export-pdf';
+        btnPdf.title = 'Imprimir ou salvar registros visíveis em PDF';
+        btnPdf.textContent = '🖨️ PDF';
+        btnPdf.addEventListener('click', () => _printTablePdf(table));
+
+        wrap.appendChild(btnXlsx);
+        wrap.appendChild(btnPdf);
+
+        const rightBox = header.querySelector(':scope > div:last-child');
+        if (rightBox && rightBox !== header.querySelector('h3, h2')) {
+            rightBox.prepend(wrap);
+        } else {
+            header.appendChild(wrap);
+        }
+    }
+
     function enhanceTable(table) {
         if (!_shouldEnhance(table)) return;
+        _injectExportButtons(table);
         const thead = table.querySelector('thead');
         const headerRow = thead.querySelector('tr');
         const ths = [...headerRow.querySelectorAll('th')];

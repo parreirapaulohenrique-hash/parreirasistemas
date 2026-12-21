@@ -1,6 +1,6 @@
 {
-  "version": "2.12.38",
-  "date": "2026-12-18",
-  "build": "20261218-1812",
-  "last_change": "Atualiza cache-buster do coletor para wms-store.js Multi-SKU e diagnóstico na nuvem"
+  "version": "2.12.39",
+  "date": "2026-12-21",
+  "build": "20261221-0820",
+  "last_change": "Botões padrão de Exportar Excel (.xlsx) e Imprimir PDF em todos os relatórios e grids do WMS"
 }
