@@ -1,6 +1,6 @@
 {
-  "version": "2.12.41",
+  "version": "2.12.42",
   "date": "2026-12-21",
-  "build": "20261221-0844",
-  "last_change": "Fixa largura mínima das colunas SKU, Descrição e Endereço na Consulta de Estoque para evitar oscilação de quebra de texto"
+  "build": "20261221-1736",
+  "last_change": "Recuperar Multi-SKUs verifica também lançamentos gravados no tenant parreira (empId da filial ativa)"
 }

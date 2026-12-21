@@ -756,6 +756,13 @@ window.WmsStore = (function () {
         const db = _db();
         const empId = (window.WmsFilial && window.WmsFilial.getEmpId) ? window.WmsFilial.getEmpId() : 1;
         const invSnap = await db.collection('tenants').doc(tid).collection('inventarios').get();
+        let invParreiraDocs = [];
+        if (tid === 'centralpecas') {
+            try {
+                const pSnap = await db.collection('tenants').doc('parreira').collection('inventarios').get();
+                invParreiraDocs = pSnap.docs;
+            } catch (_) { }
+        }
         const endCol = _enderecosCol(tid);
         const endSnap = await endCol.get();
 
@@ -763,13 +770,15 @@ window.WmsStore = (function () {
         const porEndSku = new Map();
         let logsDaFilial = 0;
         let logsOutrasFiliais = 0;
-        invSnap.docs.forEach(d => {
+        let logsParreiraEmp = 0;
+        const processarDocInv = (d, fromParreira = false) => {
             const r = d.data() || {};
             if (r.empId != null && Number(r.empId) !== Number(empId)) {
-                logsOutrasFiliais++;
+                if (!fromParreira) logsOutrasFiliais++;
                 return;
             }
-            logsDaFilial++;
+            if (fromParreira) logsParreiraEmp++;
+            else logsDaFilial++;
             const end = String(r.endereco || '').trim().toUpperCase();
             const sku = String(r.sku || '').trim();
             if (!end || !sku) return;
@@ -787,7 +796,9 @@ window.WmsStore = (function () {
                     data: dt
                 });
             }
-        });
+        };
+        invSnap.docs.forEach(d => processarDocInv(d, false));
+        invParreiraDocs.forEach(d => processarDocInv(d, true));
 
         const porEndereco = new Map();
         porEndSku.forEach(v => {
@@ -848,6 +859,7 @@ window.WmsStore = (function () {
             totalLogsNuvem: invSnap.size,
             logsDaFilial,
             logsOutrasFiliais,
+            logsParreiraEmp,
             enderecosComHistorico: porEndereco.size,
             totalItensUnicosFilial
         };

@@ -454,7 +454,7 @@ window.recuperarMultiSkuInventario = async function () {
     if (!confirm('Restaurar múltiplos SKUs por endereço a partir do histórico de inventários gravado na nuvem?')) return;
     try {
         const res = await window.WmsStore.reconstruirMultiSkuDoHistorico();
-        alert(`✅ Recuperação concluída!\n\nEndereços atualizados agora: ${res.enderecosAtualizados}\nItens restaurados agora: ${res.totalItens}\n\n📊 Diagnóstico da Nuvem (Filial atual):\n• Total de lançamentos na nuvem: ${res.totalLogsNuvem} (esta filial: ${res.logsDaFilial}, outras filiais: ${res.logsOutrasFiliais})\n• Endereços distintos com histórico: ${res.enderecosComHistorico}\n• SKUs distintos por endereço nesta filial: ${res.totalItensUnicosFilial}`);
+        alert(`✅ Recuperação concluída!\n\nEndereços atualizados agora: ${res.enderecosAtualizados}\nItens restaurados agora: ${res.totalItens}\n\n📊 Diagnóstico da Nuvem (Filial atual):\n• Total de lançamentos na nuvem: ${res.totalLogsNuvem} (esta filial: ${res.logsDaFilial}, outras filiais: ${res.logsOutrasFiliais})\n• Lançamentos recuperados do tenant parreira (esta filial): ${res.logsParreiraEmp || 0}\n• Endereços distintos com histórico: ${res.enderecosComHistorico}\n• SKUs distintos por endereço nesta filial: ${res.totalItensUnicosFilial}`);
         renderConsultaEstoque(document.getElementById('view-dynamic'));
     } catch (e) {
         alert('Erro ao recuperar Multi-SKUs: ' + (e.message || e));
