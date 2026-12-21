@@ -301,6 +301,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             if (window.WmsStore && typeof window.WmsStore.sincronizarEnderecos === 'function') {
                 await window.WmsStore.sincronizarEnderecos();
+                if (typeof updateHomeStats === 'function') updateHomeStats();
             }
             if (window.WmsErpCatalog && typeof window.WmsErpCatalog.hidratarNuvem === 'function') {
                 await window.WmsErpCatalog.hidratarNuvem();
