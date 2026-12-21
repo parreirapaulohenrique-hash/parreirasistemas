@@ -1,6 +1,6 @@
 {
-  "version": "2.12.39",
+  "version": "2.12.40",
   "date": "2026-12-21",
-  "build": "20261221-0820",
-  "last_change": "Botões padrão de Exportar Excel (.xlsx) e Imprimir PDF em todos os relatórios e grids do WMS"
+  "build": "20261221-0838",
+  "last_change": "Aplica filtros e botões Excel/PDF de forma síncrona ao montar tabelas (elimina delay e piscada)"
 }

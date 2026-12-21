@@ -359,6 +359,10 @@ function renderConsultaEstoque(container) {
 
     // Store for filtering
     window._estoqueData = stock;
+    if (window.WmsGridFilters && window.WmsGridFilters.enhanceTable) {
+        const tbl = document.getElementById('est-table');
+        if (tbl) window.WmsGridFilters.enhanceTable(tbl);
+    }
     filterEstoque();
     _enriquecerEstoqueComErp(stock);
 }
@@ -654,6 +658,10 @@ function renderConsultaEndereco(container) {
         });
     }
 
+    if (window.WmsGridFilters && window.WmsGridFilters.enhanceTable) {
+        const tbl = document.getElementById('end-table');
+        if (tbl) window.WmsGridFilters.enhanceTable(tbl);
+    }
     filterEnderecos();
     _enriquecerEnderecosComErp();
 }

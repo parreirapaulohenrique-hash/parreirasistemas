@@ -767,9 +767,17 @@ window.WmsGridFilters = (function () {
         applyAll(document);
         if (_observer) return;
         const target = document.querySelector('.content-wrapper') || document.body;
-        _observer = new MutationObserver(() => {
+        _observer = new MutationObserver((mutations) => {
+            const hasNewTable = mutations.some(m => [...m.addedNodes].some(n =>
+                n.nodeType === 1 && (n.tagName === 'TABLE' || (n.querySelector && n.querySelector('table')))
+            ));
+            if (hasNewTable) {
+                clearTimeout(_timer);
+                applyAll(target);
+                return;
+            }
             clearTimeout(_timer);
-            _timer = setTimeout(() => applyAll(target), 80);
+            _timer = setTimeout(() => applyAll(target), 40);
         });
         _observer.observe(target, { childList: true, subtree: true });
     }
