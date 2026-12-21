@@ -500,13 +500,32 @@ window.editFirestoreUser = function(login, tenantId) {
     const user = platformUsers.find(u => u.login === login && u.tenant === tenantId);
     if (!user) { alert('Usuário não encontrado!'); return; }
 
-    document.getElementById('fsUserTenant').value  = user.tenantName || user.tenant;
+    const selTenant = document.getElementById('fsUserTenant');
+    if (selTenant && selTenant.tagName === 'SELECT') {
+        const tenants = (typeof getAllTenants === 'function' ? getAllTenants() : []).filter(t => !t.isSandbox);
+        selTenant.innerHTML = tenants.map(t => `<option value="${t.id}">${t.name || t.id}</option>`).join('');
+        if (![...selTenant.options].some(o => o.value === tenantId)) {
+            const opt = document.createElement('option');
+            opt.value = tenantId;
+            opt.textContent = user.tenantName || tenantId;
+            selTenant.appendChild(opt);
+        }
+        selTenant.value = tenantId;
+    } else if (selTenant) {
+        selTenant.value = user.tenantName || user.tenant;
+    }
     document.getElementById('fsUserLogin').value   = user.login;
     document.getElementById('fsUserName').value    = user.name || '';
     document.getElementById('fsUserRole').value    = user.role || 'operacional';
     document.getElementById('fsUserPass').value    = '';
     document.getElementById('fsUserConfirmPass').value = '';
     document.getElementById('fsUserErro').textContent  = '';
+
+    const btn = document.getElementById('fsUserSaveBtn');
+    if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<span class="material-icons-round">save</span> Salvar';
+    }
 
     const form = document.getElementById('fsUserForm');
     form.setAttribute('data-login',  login);
@@ -523,6 +542,7 @@ window.saveFirestoreUser = async function() {
     const tenantId = form.getAttribute('data-tenant');
     const docId    = form.getAttribute('data-docid');
 
+    const newTenantId  = document.getElementById('fsUserTenant')?.value || tenantId;
     const nome         = document.getElementById('fsUserName').value.trim();
     const role         = document.getElementById('fsUserRole').value;
     const novaSenha    = document.getElementById('fsUserPass').value;
@@ -538,16 +558,51 @@ window.saveFirestoreUser = async function() {
     btn.disabled = true;
     btn.innerHTML = '<span class="material-icons-round">sync</span> Salvando...';
 
+    const withTimeout = (p, ms = 15000) => Promise.race([
+        p,
+        new Promise((_, rej) => setTimeout(() => rej(new Error('Tempo limite excedido ao salvar no servidor. Verifique a conexão e tente novamente.')), ms))
+    ]);
+
     try {
-        // ParreiraAuth.atualizarUsuario já faz o hash SHA-256 se senha for fornecida
         const dados = { nome, role, atualizadoEm: new Date().toISOString() };
         if (novaSenha) dados.senha = novaSenha;
 
-        await ParreiraAuth.atualizarUsuario(tenantId, docId, dados);
+        if (newTenantId && newTenantId !== tenantId) {
+            await withTimeout((async () => {
+                await ParreiraAuth.ensureAuth();
+                const db = ParreiraAuth.getDB();
+                const oldRef = db.collection('tenants').doc(tenantId).collection('users').doc(docId);
+                const oldSnap = await oldRef.get();
+                const oldData = oldSnap.exists ? (oldSnap.data() || {}) : {};
+                const payload = {
+                    ...oldData,
+                    login,
+                    nome,
+                    role,
+                    ativo: oldData.ativo !== false,
+                    atualizadoEm: dados.atualizadoEm
+                };
+                if (novaSenha) {
+                    payload.senhaHash = await ParreiraAuth._hash(novaSenha);
+                }
+                await db.collection('tenants').doc(newTenantId).collection('users').doc(docId).set(payload, { merge: true });
+                await oldRef.delete().catch(() => {});
+            })());
+        } else {
+            await withTimeout(ParreiraAuth.atualizarUsuario(tenantId, docId, dados));
+        }
 
         // Atualiza cópia local
         const idx = platformUsers.findIndex(u => u.login === login && u.tenant === tenantId);
-        if (idx >= 0) { platformUsers[idx].name = nome; platformUsers[idx].role = role; }
+        if (idx >= 0) {
+            platformUsers[idx].name = nome;
+            platformUsers[idx].role = role;
+            if (newTenantId && newTenantId !== tenantId) {
+                platformUsers[idx].tenant = newTenantId;
+                const tObj = (typeof getAllTenants === 'function' ? getAllTenants() : []).find(t => t.id === newTenantId);
+                platformUsers[idx].tenantName = tObj ? tObj.name : newTenantId;
+            }
+        }
         localStorage.setItem('platform_users_registry', JSON.stringify(platformUsers));
 
         if (window.showToast) showToast('✅ Usuário atualizado!');
@@ -556,6 +611,7 @@ window.saveFirestoreUser = async function() {
         renderUsers();
     } catch(e) {
         erro.textContent = 'Erro ao salvar: ' + (e.message || 'Tente novamente.');
+    } finally {
         btn.disabled = false;
         btn.innerHTML = '<span class="material-icons-round">save</span> Salvar';
     }

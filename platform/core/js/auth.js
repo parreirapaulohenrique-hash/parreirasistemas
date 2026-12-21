@@ -375,7 +375,7 @@ window.ParreiraAuth = (function () {
             update.senhaHash = await _hash(dados.senha);
             delete update.senha;
         }
-        await db.collection('tenants').doc(tenantId).collection('users').doc(loginKey).update(update);
+        await db.collection('tenants').doc(tenantId).collection('users').doc(loginKey).set(update, { merge: true });
     }
 
     async function desativarUsuario(tenantId, loginKey) {
