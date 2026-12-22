@@ -304,23 +304,23 @@ function renderConsultaEstoque(container) {
                 <table class="data-table" id="est-table">
                     <thead>
                         <tr>
-                            <th style="min-width:85px;">SKU</th>
-                            <th style="min-width:260px;">Descrição</th>
-                            <th style="min-width:120px;">Endereço</th>
-                            <th style="text-align:right;" title="Saldo disponível no endereço WMS (descontando bloqueados e reservados)">Disp. WMS</th>
-                            <th style="text-align:right;" title="Saldo disponível do produto no ERP">Disp. ERP</th>
-                            <th style="text-align:right;" title="Diferença de disponíveis: Total Disp. WMS − Disp. ERP">Dif. Disp.</th>
-                            <th style="text-align:right;" title="Quantidade reservada no endereço WMS">Res. WMS</th>
-                            <th style="text-align:right;" title="Quantidade reservada no ERP">Res. ERP</th>
-                            <th style="text-align:right;" title="Diferença de reservados: Total Res. WMS − Res. ERP">Dif. Res.</th>
-                            <th style="text-align:right;" title="Quantidade bloqueada / quarentena no WMS">Bloq. WMS</th>
-                            <th style="text-align:right;" title="Quantidade bloqueada no ERP">Bloq. ERP</th>
-                            <th style="text-align:right;" title="Diferença de bloqueados: Total Bloq. WMS − Bloq. ERP">Dif. Bloq.</th>
-                            <th>UN</th>
-                            <th>Lote</th>
-                            <th>Validade</th>
-                            <th>Status</th>
-                            <th style="width:90px; text-align:center;">Ação</th>
+                            <th style="min-width:85px; white-space:nowrap;">SKU</th>
+                            <th style="min-width:260px; white-space:nowrap;">Descrição</th>
+                            <th style="min-width:120px; white-space:nowrap;">Endereço</th>
+                            <th style="text-align:right; min-width:95px; white-space:nowrap;" title="Saldo disponível no endereço WMS (descontando bloqueados e reservados)">Disp. WMS</th>
+                            <th style="text-align:right; min-width:90px; white-space:nowrap;" title="Saldo disponível do produto no ERP">Disp. ERP</th>
+                            <th style="text-align:right; min-width:90px; white-space:nowrap;" title="Diferença de disponíveis: Total Disp. WMS − Disp. ERP">Dif. Disp.</th>
+                            <th style="text-align:right; min-width:90px; white-space:nowrap;" title="Quantidade reservada no endereço WMS">Res. WMS</th>
+                            <th style="text-align:right; min-width:88px; white-space:nowrap;" title="Quantidade reservada no ERP">Res. ERP</th>
+                            <th style="text-align:right; min-width:88px; white-space:nowrap;" title="Diferença de reservados: Total Res. WMS − Res. ERP">Dif. Res.</th>
+                            <th style="text-align:right; min-width:92px; white-space:nowrap;" title="Quantidade bloqueada / quarentena no WMS">Bloq. WMS</th>
+                            <th style="text-align:right; min-width:90px; white-space:nowrap;" title="Quantidade bloqueada no ERP">Bloq. ERP</th>
+                            <th style="text-align:right; min-width:90px; white-space:nowrap;" title="Diferença de bloqueados: Total Bloq. WMS − Bloq. ERP">Dif. Bloq.</th>
+                            <th style="min-width:60px; white-space:nowrap;">UN</th>
+                            <th style="min-width:95px; white-space:nowrap;">Lote</th>
+                            <th style="min-width:90px; white-space:nowrap;">Validade</th>
+                            <th style="min-width:110px; white-space:nowrap;">Status</th>
+                            <th style="width:90px; text-align:center; white-space:nowrap;">Ação</th>
                         </tr>
                     </thead>
                     <tbody id="est-tbody"></tbody>
