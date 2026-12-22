@@ -256,9 +256,12 @@ function renderConsultaEstoque(container) {
         if (cDisp) cDisp.textContent = stock.filter(p => p.status === 'DISPONÍVEL').length;
         if (cQuar) cQuar.textContent = stock.filter(p => p.status === 'QUARENTENA').length;
         if (cBloq) cBloq.textContent = stock.filter(p => p.status === 'BLOQUEADO').length;
-        window._estoqueData = stock;
-        filterEstoque();
-        _enriquecerEstoqueComErp(stock);
+        if (window.WmsErpCatalog) {
+            _enriquecerEstoqueComErp(stock);
+        } else {
+            window._estoqueData = stock;
+            filterEstoque();
+        }
         return;
     }
 
@@ -363,18 +366,29 @@ function renderConsultaEstoque(container) {
         const tbl = document.getElementById('est-table');
         if (tbl) window.WmsGridFilters.enhanceTable(tbl);
     }
-    filterEstoque();
-    _enriquecerEstoqueComErp(stock);
+    if (window.WmsErpCatalog) {
+        const tb = document.getElementById('est-tbody');
+        if (tb) {
+            tb.innerHTML = '<tr><td colspan="17" style="text-align:center; padding:1.5rem; color:var(--text-secondary); font-size:0.85rem;">Carregando saldos WMS + ERP...</td></tr>';
+        }
+        _enriquecerEstoqueComErp(stock);
+    } else {
+        filterEstoque();
+    }
 }
 
 // Junta o saldo SEM ENDEREÇO e o Saldo ERP (catálogo WmsErpCatalog) às linhas endereçadas do WMS
 async function _enriquecerEstoqueComErp(stockEnderecado) {
-    if (!window.WmsErpCatalog) return;
+    if (!window.WmsErpCatalog) { filterEstoque(); return; }
     try {
         const n = await window.WmsErpCatalog.count();
         const btn = document.getElementById('est-btn-carga-erp');
         if (btn) btn.style.display = n > 0 ? 'inline-flex' : 'none';
-        if (!n) return;
+        if (!n) {
+            window._estoqueData = stockEnderecado;
+            filterEstoque();
+            return;
+        }
 
         const [saldos, semEnd] = await Promise.all([window.WmsErpCatalog.saldoMap(), window.WmsErpCatalog.listSemEndereco()]);
         window._estoqueErpInfo = { comSaldo: [...saldos.values()].filter(s => s.saldoErp > 0).length };
@@ -422,6 +436,8 @@ async function _enriquecerEstoqueComErp(stockEnderecado) {
         filterEstoque();
     } catch (e) {
         console.warn('[Estoque] Falha ao carregar dados do ERP:', e.message);
+        window._estoqueData = stockEnderecado;
+        filterEstoque();
     }
 }
 
