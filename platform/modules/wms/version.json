@@ -1,6 +1,6 @@
 {
-  "version": "2.12.44",
+  "version": "2.12.45",
   "date": "2026-12-22",
-  "build": "20261222-1345",
-  "last_change": "Renderiza Consulta de Estoque em uma única passada já com Disp/Res/Bloq ERP e Diferenças"
+  "build": "20261222-1406",
+  "last_change": "Pré-aquece cache do catálogo ERP em memória para abertura instantânea (0ms) da Consulta de Estoque"
 }

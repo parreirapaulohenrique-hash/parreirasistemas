@@ -367,77 +367,114 @@ function renderConsultaEstoque(container) {
         if (tbl) window.WmsGridFilters.enhanceTable(tbl);
     }
     if (window.WmsErpCatalog) {
-        const tb = document.getElementById('est-tbody');
-        if (tb) {
-            tb.innerHTML = '<tr><td colspan="17" style="text-align:center; padding:1.5rem; color:var(--text-secondary); font-size:0.85rem;">Carregando saldos WMS + ERP...</td></tr>';
+        if (window._erpSaldoCache && window._erpSaldoCache.n > 0) {
+            _aplicarDadosErpSincrono(stock, window._erpSaldoCache);
+            if (Date.now() - window._erpSaldoCache.ts > 30000) {
+                _enriquecerEstoqueComErp(stock, true);
+            }
+        } else {
+            const tb = document.getElementById('est-tbody');
+            if (tb) {
+                tb.innerHTML = '<tr><td colspan="17" style="text-align:center; padding:1.5rem; color:var(--text-secondary); font-size:0.85rem;">Carregando saldos WMS + ERP...</td></tr>';
+            }
+            _enriquecerEstoqueComErp(stock, false);
         }
-        _enriquecerEstoqueComErp(stock);
     } else {
         filterEstoque();
     }
 }
 
+function _aplicarDadosErpSincrono(stockEnderecado, cache) {
+    const { n, saldos, semEnd } = cache;
+    const btn = document.getElementById('est-btn-carga-erp');
+    if (btn) btn.style.display = n > 0 ? 'inline-flex' : 'none';
+    if (!n) {
+        window._estoqueData = stockEnderecado;
+        filterEstoque();
+        return;
+    }
+    window._estoqueErpInfo = { comSaldo: [...saldos.values()].filter(s => s.saldoErp > 0).length };
+    const linhasSem = semEnd.map(s => ({
+        sku: s.sku, desc: s.descricao || 'Produto', endereco: window.WmsErpCatalog.SEM_ENDERECO,
+        saldo: Number(s.qtd || 0), disponivel: Number(s.qtd || 0), reservado: 0, bloqueado: 0,
+        unidade: s.unidade || 'UN', status: 'A ENDEREÇAR', lote: '-', validade: ''
+    }));
+    const endDispPorSku = {};
+    const endResPorSku = {};
+    const endBloqPorSku = {};
+    stockEnderecado.forEach(r => {
+        const k = String(r.sku || '');
+        endDispPorSku[k] = (endDispPorSku[k] || 0) + (Number(r.disponivel ?? r.saldo) || 0);
+        endResPorSku[k] = (endResPorSku[k] || 0) + (Number(r.reservado) || 0);
+        endBloqPorSku[k] = (endBloqPorSku[k] || 0) + (Number(r.bloqueado) || 0);
+    });
+    const todas = [...stockEnderecado, ...linhasSem].map(r => {
+        const erp = saldos.get(String(r.sku));
+        const saldoErp = erp ? erp.saldoErp : null;
+        const reservadoErp = erp ? Number(erp.reservadoErp || 0) : null;
+        const bloqueadoErp = erp ? Number(erp.bloqueadoErp || 0) : null;
+        const totDisp = endDispPorSku[String(r.sku)] || 0;
+        const totRes = endResPorSku[String(r.sku)] || 0;
+        const totBloq = endBloqPorSku[String(r.sku)] || 0;
+        return {
+            ...r,
+            saldoErp,
+            reservadoErp,
+            bloqueadoErp,
+            diferencaErp: saldoErp == null ? null : (totDisp - Number(saldoErp)),
+            diferencaResErp: reservadoErp == null ? null : (totRes - reservadoErp),
+            diferencaBloqErp: bloqueadoErp == null ? null : (totBloq - bloqueadoErp),
+            desc: (r.desc === 'Produto Sem Nome' && erp) ? erp.descricao : r.desc
+        };
+    });
+    window._estoqueData = todas;
+
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('est-card-skus', new Set(todas.map(p => p.sku)).size.toLocaleString('pt-BR'));
+    set('est-card-saldo', todas.reduce((s, p) => s + (Number(p.saldo) || 0), 0).toLocaleString('pt-BR'));
+    set('est-card-disp', todas.filter(p => p.status === 'DISPONÍVEL').length.toLocaleString('pt-BR'));
+    set('est-card-aend', linhasSem.length.toLocaleString('pt-BR'));
+    set('est-count-label', `Total: ${todas.length.toLocaleString('pt-BR')} registros`);
+    filterEstoque();
+}
+
+// Pré-aquece o cache do catálogo ERP em memória logo após abrir o WMS (abertura instantânea em 0ms)
+async function _preaquecerCacheErp() {
+    if (!window.WmsErpCatalog) return null;
+    const n = await window.WmsErpCatalog.count();
+    if (!n) {
+        window._erpSaldoCache = { n: 0, saldos: new Map(), semEnd: [], ts: Date.now() };
+        return window._erpSaldoCache;
+    }
+    const [saldos, semEnd] = await Promise.all([window.WmsErpCatalog.saldoMap(), window.WmsErpCatalog.listSemEndereco()]);
+    window._erpSaldoCache = { n, saldos, semEnd, ts: Date.now() };
+    return window._erpSaldoCache;
+}
+if (typeof document !== 'undefined') {
+    setTimeout(() => { _preaquecerCacheErp().catch(() => { }); }, 350);
+}
+
 // Junta o saldo SEM ENDEREÇO e o Saldo ERP (catálogo WmsErpCatalog) às linhas endereçadas do WMS
-async function _enriquecerEstoqueComErp(stockEnderecado) {
+async function _enriquecerEstoqueComErp(stockEnderecado, silentIfCached = false) {
     if (!window.WmsErpCatalog) { filterEstoque(); return; }
     try {
-        const n = await window.WmsErpCatalog.count();
-        const btn = document.getElementById('est-btn-carga-erp');
-        if (btn) btn.style.display = n > 0 ? 'inline-flex' : 'none';
-        if (!n) {
+        const prevSig = window._erpSaldoCache ? `${window._erpSaldoCache.n}|${window._erpSaldoCache.semEnd.length}` : '';
+        const cache = await _preaquecerCacheErp();
+        if (!cache) {
             window._estoqueData = stockEnderecado;
             filterEstoque();
             return;
         }
-
-        const [saldos, semEnd] = await Promise.all([window.WmsErpCatalog.saldoMap(), window.WmsErpCatalog.listSemEndereco()]);
-        window._estoqueErpInfo = { comSaldo: [...saldos.values()].filter(s => s.saldoErp > 0).length };
-        const linhasSem = semEnd.map(s => ({
-            sku: s.sku, desc: s.descricao || 'Produto', endereco: window.WmsErpCatalog.SEM_ENDERECO,
-            saldo: Number(s.qtd || 0), disponivel: Number(s.qtd || 0), reservado: 0, bloqueado: 0,
-            unidade: s.unidade || 'UN', status: 'A ENDEREÇAR', lote: '-', validade: ''
-        }));
-        const endDispPorSku = {};
-        const endResPorSku = {};
-        const endBloqPorSku = {};
-        stockEnderecado.forEach(r => {
-            const k = String(r.sku || '');
-            endDispPorSku[k] = (endDispPorSku[k] || 0) + (Number(r.disponivel ?? r.saldo) || 0);
-            endResPorSku[k] = (endResPorSku[k] || 0) + (Number(r.reservado) || 0);
-            endBloqPorSku[k] = (endBloqPorSku[k] || 0) + (Number(r.bloqueado) || 0);
-        });
-        const todas = [...stockEnderecado, ...linhasSem].map(r => {
-            const erp = saldos.get(String(r.sku));
-            const saldoErp = erp ? erp.saldoErp : null;
-            const reservadoErp = erp ? Number(erp.reservadoErp || 0) : null;
-            const bloqueadoErp = erp ? Number(erp.bloqueadoErp || 0) : null;
-            const totDisp = endDispPorSku[String(r.sku)] || 0;
-            const totRes = endResPorSku[String(r.sku)] || 0;
-            const totBloq = endBloqPorSku[String(r.sku)] || 0;
-            return {
-                ...r,
-                saldoErp,
-                reservadoErp,
-                bloqueadoErp,
-                diferencaErp: saldoErp == null ? null : (totDisp - Number(saldoErp)),
-                diferencaResErp: reservadoErp == null ? null : (totRes - reservadoErp),
-                diferencaBloqErp: bloqueadoErp == null ? null : (totBloq - bloqueadoErp),
-                desc: (r.desc === 'Produto Sem Nome' && erp) ? erp.descricao : r.desc
-            };
-        });
-        window._estoqueData = todas;
-
-        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-        set('est-card-skus', new Set(todas.map(p => p.sku)).size.toLocaleString('pt-BR'));
-        set('est-card-saldo', todas.reduce((s, p) => s + (Number(p.saldo) || 0), 0).toLocaleString('pt-BR'));
-        set('est-card-disp', todas.filter(p => p.status === 'DISPONÍVEL').length.toLocaleString('pt-BR'));
-        set('est-card-aend', linhasSem.length.toLocaleString('pt-BR'));
-        set('est-count-label', `Total: ${todas.length.toLocaleString('pt-BR')} registros`);
-        filterEstoque();
+        const newSig = `${cache.n}|${cache.semEnd.length}`;
+        if (!silentIfCached || newSig !== prevSig) {
+            _aplicarDadosErpSincrono(stockEnderecado, cache);
+        }
     } catch (e) {
         console.warn('[Estoque] Falha ao carregar dados do ERP:', e.message);
-        window._estoqueData = stockEnderecado;
-        filterEstoque();
+        if (!silentIfCached) {
+            window._estoqueData = stockEnderecado;
+            filterEstoque();
+        }
     }
 }
 
